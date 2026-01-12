@@ -20,6 +20,7 @@ from pathlib import Path
 from collections import defaultdict
 from datetime import datetime
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
 import socket
 
 # ============ 文件类型定义 ============
@@ -81,6 +82,50 @@ def pick_directory():
     except:
         pass
     return None
+
+
+def open_in_finder(filepath):
+    """在 Finder 中显示文件"""
+    try:
+        subprocess.run(['open', '-R', filepath], check=False)
+    except:
+        pass
+
+
+def generate_thumbnail(filepath, max_size=120):
+    """使用 macOS sips 命令生成缩略图"""
+    try:
+        # 使用 sips 获取图片数据并缩放
+        result = subprocess.run(
+            ['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', filepath],
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+        
+        # 直接读取原图（对于小图）或让浏览器缩放
+        with open(filepath, 'rb') as f:
+            return f.read()
+    except:
+        return None
+
+
+def get_mime_type(filepath):
+    """根据扩展名返回 MIME 类型"""
+    ext = Path(filepath).suffix.lower()
+    mime_types = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.gif': 'image/gif',
+        '.bmp': 'image/bmp',
+        '.webp': 'image/webp',
+        '.tiff': 'image/tiff',
+        '.tif': 'image/tiff',
+        '.heic': 'image/heic',
+        '.heif': 'image/heif',
+    }
+    return mime_types.get(ext, 'application/octet-stream')
 
 
 def should_skip_dir(dirpath):
@@ -591,8 +636,66 @@ HTML_PAGE = '''<!DOCTYPE html>
         .dup-file.keep { border-left: 3px solid #51cf66; }
         .dup-file.delete { border-left: 3px solid #ff6b6b; opacity: 0.7; }
         .dup-file .status { font-weight: bold; min-width: 50px; }
-        .dup-file .path { word-break: break-all; flex: 1; }
+        .dup-file .path { 
+            word-break: break-all; 
+            flex: 1; 
+            cursor: pointer;
+            color: #7ec8e3;
+            text-decoration: none;
+        }
+        .dup-file .path:hover { 
+            text-decoration: underline;
+            color: #00d2ff;
+        }
         .dup-file .mtime { color: #888; font-size: 0.85em; }
+        .dup-file .thumbnail {
+            width: 60px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 4px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .dup-file .thumbnail:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 10px rgba(0,210,255,0.5);
+        }
+        .dup-file .no-thumb {
+            width: 60px;
+            height: 60px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5em;
+            flex-shrink: 0;
+        }
+        
+        /* 图片预览弹窗 */
+        .preview-modal {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            cursor: pointer;
+        }
+        .preview-modal.hidden { display: none; }
+        .preview-modal img {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 8px;
+        }
+        .preview-modal .close-hint {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            color: #888;
+            font-size: 0.9em;
+        }
         .keep .status { color: #51cf66; }
         .delete .status { color: #ff6b6b; }
         
@@ -713,6 +816,12 @@ HTML_PAGE = '''<!DOCTYPE html>
     <!-- 加载遮罩 -->
     <div class="loading-overlay hidden" id="loadingOverlay">
         <div class="loading-text">📂 请在弹出的对话框中选择目录...</div>
+    </div>
+    
+    <!-- 图片预览弹窗 -->
+    <div class="preview-modal hidden" id="previewModal" onclick="closePreview()">
+        <span class="close-hint">点击任意处关闭</span>
+        <img id="previewImage" src="" alt="预览">
     </div>
 
     <script>
@@ -937,6 +1046,32 @@ HTML_PAGE = '''<!DOCTYPE html>
         function showResults(data) {
             const resultsDiv = document.getElementById('results');
             
+            // 图片扩展名
+            const imageExts = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.tif', '.heic', '.heif', '.webp'];
+            const videoExts = ['.mp4', '.mov', '.avi', '.mkv', '.wmv', '.flv', '.webm', '.m4v'];
+            
+            function getFileExt(path) {
+                const match = path.match(/\\.[^.]+$/);
+                return match ? match[0].toLowerCase() : '';
+            }
+            
+            function isImage(path) {
+                return imageExts.includes(getFileExt(path));
+            }
+            
+            function isVideo(path) {
+                return videoExts.includes(getFileExt(path));
+            }
+            
+            function getFileIcon(path) {
+                const ext = getFileExt(path);
+                if (videoExts.includes(ext)) return '🎬';
+                if (['.mp3', '.wav', '.flac', '.aac', '.m4a'].includes(ext)) return '🎵';
+                if (['.pdf', '.doc', '.docx', '.xls', '.xlsx'].includes(ext)) return '📄';
+                if (['.zip', '.rar', '.7z', '.tar', '.gz'].includes(ext)) return '📦';
+                return '📄';
+            }
+            
             let html = `
                 <div class="card">
                     <h2>📊 扫描结果</h2>
@@ -967,10 +1102,23 @@ HTML_PAGE = '''<!DOCTYPE html>
                 group.files.forEach(file => {
                     const cls = file.keep ? 'keep' : 'delete';
                     const status = file.keep ? '✅ 保留' : '❌ 删除';
+                    const escapedPath = file.path.replace(/'/g, "\\\\'");
+                    
+                    let thumbHtml = '';
+                    if (isImage(file.path)) {
+                        thumbHtml = `<img class="thumbnail" src="/thumb?path=${encodeURIComponent(file.path)}" 
+                                         onclick="showPreview('${escapedPath}')" 
+                                         onerror="this.style.display='none'"
+                                         title="点击预览大图">`;
+                    } else {
+                        thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
+                    }
+                    
                     html += `
                         <div class="dup-file ${cls}">
+                            ${thumbHtml}
                             <span class="status">${status}</span>
-                            <span class="path">${file.path}</span>
+                            <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
                             <span class="mtime">${file.mtime}</span>
                         </div>
                     `;
@@ -980,6 +1128,28 @@ HTML_PAGE = '''<!DOCTYPE html>
             
             html += '</div>';
             resultsDiv.innerHTML = html;
+        }
+        
+        async function openInFinder(path) {
+            try {
+                await fetch('/open-in-finder', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({path: path})
+                });
+            } catch (e) {
+                console.error('打开文件失败:', e);
+            }
+        }
+        
+        function showPreview(path) {
+            event.stopPropagation();
+            document.getElementById('previewImage').src = '/file?path=' + encodeURIComponent(path);
+            document.getElementById('previewModal').classList.remove('hidden');
+        }
+        
+        function closePreview() {
+            document.getElementById('previewModal').classList.add('hidden');
         }
         
         function exportReport() {
@@ -1027,16 +1197,42 @@ class RequestHandler(BaseHTTPRequestHandler):
         pass
     
     def do_GET(self):
-        if self.path == '/':
+        parsed = urlparse(self.path)
+        path = parsed.path
+        
+        if path == '/':
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.end_headers()
             self.wfile.write(HTML_PAGE.encode('utf-8'))
-        elif self.path == '/status':
+        
+        elif path == '/status':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps(scan_state, ensure_ascii=False).encode('utf-8'))
+        
+        elif path == '/thumb' or path == '/file':
+            # 获取文件路径参数
+            params = parse_qs(parsed.query)
+            filepath = params.get('path', [''])[0]
+            
+            if filepath and os.path.exists(filepath):
+                try:
+                    mime_type = get_mime_type(filepath)
+                    with open(filepath, 'rb') as f:
+                        data = f.read()
+                    
+                    self.send_response(200)
+                    self.send_header('Content-Type', mime_type)
+                    self.send_header('Cache-Control', 'max-age=3600')
+                    self.end_headers()
+                    self.wfile.write(data)
+                except Exception as e:
+                    self.send_error(500, str(e))
+            else:
+                self.send_error(404)
+        
         else:
             self.send_error(404)
     
@@ -1047,6 +1243,20 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({"path": path}).encode('utf-8'))
+        
+        elif self.path == '/open-in-finder':
+            content_length = int(self.headers['Content-Length'])
+            body = self.rfile.read(content_length)
+            params = json.loads(body)
+            filepath = params.get('path', '')
+            
+            if filepath:
+                open_in_finder(filepath)
+            
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(b'{"status": "ok"}')
         
         elif self.path == '/start':
             content_length = int(self.headers['Content-Length'])
