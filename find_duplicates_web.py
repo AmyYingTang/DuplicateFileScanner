@@ -380,6 +380,258 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
     scan_state["running"] = False
 
 
+def run_backup_verify(source_dir, backup_dirs, extensions, mode):
+    """验证备份完整性"""
+    global scan_state
+    scan_state = {
+        "running": True,
+        "progress": "初始化...",
+        "progress_percent": 0,
+        "log": [],
+        "duplicates": [],
+        "stats": {},
+        "scan_mode": "backup"
+    }
+    
+    try:
+        add_log(f"✅ 验证备份完整性...")
+        add_log(f"📂 源目录: {source_dir}")
+        add_log(f"💾 备份目录: {', '.join(backup_dirs)}")
+        
+        source_path = Path(source_dir).expanduser().resolve()
+        if not source_path.exists():
+            add_log(f"❌ 源目录不存在: {source_path}")
+            scan_state["running"] = False
+            return
+        
+        # 第一步：收集源目录的所有文件
+        add_log(f"📄 扫描源目录...")
+        source_files = []
+        
+        for dirpath, dirnames, filenames in os.walk(source_path):
+            if not scan_state["running"]:
+                break
+            
+            dirpath_p = Path(dirpath)
+            dirnames[:] = [d for d in dirnames if not should_skip_dir(dirpath_p / d)]
+            
+            for filename in filenames:
+                filepath = dirpath_p / filename
+                if filepath.suffix.lower() in extensions:
+                    try:
+                        size = filepath.stat().st_size
+                        if size > 0:
+                            source_files.append(filepath)
+                            if len(source_files) % 200 == 0:
+                                scan_state["progress"] = f"源目录: 已发现 {len(source_files)} 个文件..."
+                    except:
+                        pass
+        
+        if not scan_state["running"]:
+            add_log("⏹️ 已停止")
+            scan_state["running"] = False
+            return
+        
+        add_log(f"✅ 源目录共 {len(source_files)} 个文件")
+        
+        if len(source_files) == 0:
+            add_log("⚠️ 源目录没有找到符合条件的文件")
+            scan_state["stats"] = {"total": 0, "backed_up": 0, "not_backed_up": 0}
+            scan_state["running"] = False
+            return
+        
+        # 第二步：计算源文件的哈希
+        add_log(f"🔐 计算源文件哈希...")
+        source_file_info = []  # [(filepath, hash, size), ...]
+        
+        for i, filepath in enumerate(source_files):
+            if not scan_state["running"]:
+                break
+            
+            file_hash = get_file_hash(filepath)
+            if file_hash:
+                source_file_info.append((filepath, file_hash, filepath.stat().st_size))
+            
+            if (i + 1) % 50 == 0 or i == len(source_files) - 1:
+                percent = int(((i + 1) / len(source_files)) * 40)
+                scan_state["progress"] = f"源文件哈希: {i + 1}/{len(source_files)}"
+                scan_state["progress_percent"] = percent
+        
+        if not scan_state["running"]:
+            add_log("⏹️ 已停止")
+            scan_state["running"] = False
+            return
+        
+        add_log(f"✅ 源文件哈希计算完成")
+        
+        # 第三步：扫描备份目录，建立哈希索引
+        add_log(f"💾 扫描备份目录并计算哈希...")
+        backup_hashes = {}  # hash -> filepath
+        backup_file_count = 0
+        
+        # 先统计总数
+        total_backup_files = 0
+        for backup_dir in backup_dirs:
+            backup_path = Path(backup_dir).expanduser().resolve()
+            if not backup_path.exists():
+                continue
+            for dirpath, dirnames, filenames in os.walk(backup_path):
+                dirpath_p = Path(dirpath)
+                dirnames[:] = [d for d in dirnames if not should_skip_dir(dirpath_p / d)]
+                for filename in filenames:
+                    filepath = dirpath_p / filename
+                    if filepath.suffix.lower() in extensions:
+                        try:
+                            if filepath.stat().st_size > 0:
+                                total_backup_files += 1
+                        except:
+                            pass
+        
+        add_log(f"💾 备份目录共 {total_backup_files} 个文件需要处理")
+        
+        # 计算备份文件哈希
+        for backup_dir in backup_dirs:
+            if not scan_state["running"]:
+                break
+            
+            backup_path = Path(backup_dir).expanduser().resolve()
+            if not backup_path.exists():
+                add_log(f"⚠️ 备份目录不存在: {backup_path}")
+                continue
+            
+            for dirpath, dirnames, filenames in os.walk(backup_path):
+                if not scan_state["running"]:
+                    break
+                
+                dirpath_p = Path(dirpath)
+                dirnames[:] = [d for d in dirnames if not should_skip_dir(dirpath_p / d)]
+                
+                for filename in filenames:
+                    filepath = dirpath_p / filename
+                    if filepath.suffix.lower() in extensions:
+                        try:
+                            if filepath.stat().st_size > 0:
+                                file_hash = get_file_hash(filepath)
+                                if file_hash and file_hash not in backup_hashes:
+                                    backup_hashes[file_hash] = filepath
+                                
+                                backup_file_count += 1
+                                if backup_file_count % 50 == 0:
+                                    percent = 40 + int((backup_file_count / max(total_backup_files, 1)) * 55)
+                                    scan_state["progress"] = f"备份哈希: {backup_file_count}/{total_backup_files}"
+                                    scan_state["progress_percent"] = min(percent, 95)
+                        except:
+                            pass
+        
+        if not scan_state["running"]:
+            add_log("⏹️ 已停止")
+            scan_state["running"] = False
+            return
+        
+        # 第四步：对比结果
+        backed_up = []  # 已备份的文件
+        not_backed_up = []  # 未备份的文件
+        
+        for filepath, file_hash, file_size in source_file_info:
+            if file_hash in backup_hashes:
+                backed_up.append({
+                    "source": filepath,
+                    "backup": backup_hashes[file_hash],
+                    "hash": file_hash,
+                    "size": file_size
+                })
+            else:
+                not_backed_up.append({
+                    "source": filepath,
+                    "hash": file_hash,
+                    "size": file_size
+                })
+        
+        # 统计
+        backed_up_count = len(backed_up)
+        not_backed_up_count = len(not_backed_up)
+        backed_up_size = sum(f["size"] for f in backed_up)
+        not_backed_up_size = sum(f["size"] for f in not_backed_up)
+        
+        scan_state["stats"] = {
+            "total": len(source_file_info),
+            "backed_up": backed_up_count,
+            "not_backed_up": not_backed_up_count,
+            "backed_up_size": format_size(backed_up_size),
+            "not_backed_up_size": format_size(not_backed_up_size)
+        }
+        
+        add_log(f"📊 验证完成！")
+        add_log(f"   ✅ 已备份: {backed_up_count} 个文件 ({format_size(backed_up_size)})")
+        add_log(f"   ⚠️ 未备份: {not_backed_up_count} 个文件 ({format_size(not_backed_up_size)})")
+        
+        # 构建结果
+        results = []
+        
+        # 先添加未备份的（按大小排序）
+        not_backed_up.sort(key=lambda x: x["size"], reverse=True)
+        for item in not_backed_up:
+            filepath = item["source"]
+            mtime = datetime.fromtimestamp(filepath.stat().st_mtime).strftime('%Y-%m-%d %H:%M')
+            results.append({
+                "type": "not_backed_up",
+                "size": format_size(item["size"]),
+                "size_bytes": item["size"],
+                "files": [{
+                    "path": str(filepath),
+                    "mtime": mtime,
+                    "keep": True
+                }]
+            })
+        
+        # 再添加已备份的（按大小排序）
+        backed_up.sort(key=lambda x: x["size"], reverse=True)
+        for item in backed_up:
+            filepath = item["source"]
+            backup_path = item["backup"]
+            mtime = datetime.fromtimestamp(filepath.stat().st_mtime).strftime('%Y-%m-%d %H:%M')
+            results.append({
+                "type": "backed_up",
+                "size": format_size(item["size"]),
+                "size_bytes": item["size"],
+                "backup_path": str(backup_path),
+                "files": [{
+                    "path": str(filepath),
+                    "mtime": mtime,
+                    "keep": False
+                }]
+            })
+        
+        scan_state["duplicates"] = results
+        scan_state["progress_percent"] = 100
+        
+        # 如果选择了删除模式
+        if mode != "dryrun":
+            deleted_count = 0
+            deleted_size = 0
+            for item in backed_up:
+                filepath = item["source"]
+                try:
+                    file_size = item["size"]
+                    if mode == "trash":
+                        os.system(f'osascript -e \'tell application "Finder" to delete POSIX file "{filepath}"\'')
+                    else:
+                        os.remove(filepath)
+                    deleted_count += 1
+                    deleted_size += file_size
+                except Exception as e:
+                    add_log(f"⚠️ 删除失败: {filepath} - {e}")
+            
+            add_log(f"✅ 已删除 {deleted_count} 个已备份文件，释放 {format_size(deleted_size)}")
+        else:
+            add_log("✅ Dry Run 模式，未删除文件")
+        
+    except Exception as e:
+        add_log(f"❌ 错误: {e}")
+    
+    scan_state["running"] = False
+
+
 def select_file_to_keep(files, strategy, priority_dir):
     candidates = files
     
@@ -417,6 +669,34 @@ HTML_PAGE = '''<!DOCTYPE html>
             padding: 20px;
         }
         .container { max-width: 1000px; margin: 0 auto; }
+        
+        /* Tab 样式 */
+        .tabs {
+            display: flex;
+            margin-bottom: 20px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 5px;
+        }
+        .tab {
+            flex: 1;
+            padding: 15px 20px;
+            text-align: center;
+            cursor: pointer;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: 500;
+            color: #888;
+            transition: all 0.3s;
+        }
+        .tab:hover { color: #ccc; }
+        .tab.active {
+            background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+            color: #fff;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
         h1 {
             text-align: center;
             margin-bottom: 30px;
@@ -818,73 +1098,112 @@ HTML_PAGE = '''<!DOCTYPE html>
 </head>
 <body>
     <div class="container">
-        <h1>🔍 重复文件查找工具</h1>
+        <h1>🔍 文件整理工具</h1>
         
-        <!-- 文件类型 -->
+        <!-- Tab 切换 -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('duplicate')">🔍 查找重复文件</div>
+            <div class="tab" onclick="switchTab('backup')">✅ 验证备份完整性</div>
+        </div>
+        
+        <!-- 文件类型（两个模式共用） -->
         <div class="card">
             <h2>📁 文件类型</h2>
             <div id="fileTypes"></div>
             <input type="text" id="customExt" placeholder="自定义扩展名（逗号分隔，如: .psd, .ai, .ts）">
         </div>
         
-        <!-- 扫描目录 -->
-        <div class="card">
-            <h2>📂 扫描目录</h2>
-            <div class="dir-picker">
-                <div class="dir-list" id="scanDirList">
-                    <div class="empty-hint">点击下方按钮添加要扫描的目录</div>
-                </div>
-                <button class="add-dir-btn" onclick="addScanDir()">+ 添加目录</button>
-            </div>
-        </div>
-        
-        <!-- 排除目录 -->
-        <div class="card">
-            <h2>🚫 排除目录（可选）</h2>
-            <p style="color:#888; font-size:0.9em; margin-bottom:10px;">这些目录及其子目录会被跳过，不参与扫描</p>
-            <div class="dir-picker">
-                <div class="dir-list exclude-list" id="excludeDirList">
-                    <div class="empty-hint">无排除目录</div>
-                </div>
-                <button class="add-dir-btn" onclick="addExcludeDir()">+ 添加排除目录</button>
-            </div>
-        </div>
-        
-        <!-- 保留策略 -->
-        <div class="card">
-            <h2>🎯 保留策略</h2>
-            <div class="radio-group">
-                <div class="radio-item">
-                    <input type="radio" name="strategy" id="oldest" value="oldest" checked>
-                    <label for="oldest">保留最早的</label>
-                </div>
-                <div class="radio-item">
-                    <input type="radio" name="strategy" id="newest" value="newest">
-                    <label for="newest">保留最新的</label>
-                </div>
-                <div class="radio-item">
-                    <input type="radio" name="strategy" id="shortest" value="shortest_path">
-                    <label for="shortest">保留路径最短的</label>
-                </div>
-                <div class="radio-item">
-                    <input type="radio" name="strategy" id="longest" value="longest_path">
-                    <label for="longest">保留路径最长的</label>
+        <!-- ===== 查找重复模式的目录配置 ===== -->
+        <div id="duplicateMode" class="tab-content active">
+            <!-- 扫描目录 -->
+            <div class="card">
+                <h2>📂 扫描目录</h2>
+                <div class="dir-picker">
+                    <div class="dir-list" id="scanDirList">
+                        <div class="empty-hint">点击下方按钮添加要扫描的目录</div>
+                    </div>
+                    <button class="add-dir-btn" onclick="addDir('scan')">+ 添加目录</button>
                 </div>
             </div>
             
-            <div style="margin-top: 15px;">
-                <label style="color: #888; font-size: 0.9em;">优先保留此目录下的文件（可选）：</label>
-                <div class="priority-dir-display">
-                    <div class="path empty" id="priorityDirPath">未设置</div>
-                    <div class="priority-dir-btns">
-                        <button class="select-btn" onclick="selectPriorityDir()">选择</button>
-                        <button class="clear-btn" onclick="clearPriorityDir()">清除</button>
+            <!-- 排除目录 -->
+            <div class="card">
+                <h2>🚫 排除目录（可选）</h2>
+                <p style="color:#888; font-size:0.9em; margin-bottom:10px;">这些目录及其子目录会被跳过，不参与扫描</p>
+                <div class="dir-picker">
+                    <div class="dir-list exclude-list" id="excludeDirList">
+                        <div class="empty-hint">无排除目录</div>
+                    </div>
+                    <button class="add-dir-btn" onclick="addDir('exclude')">+ 添加排除目录</button>
+                </div>
+            </div>
+            
+            <!-- 保留策略 -->
+            <div class="card">
+                <h2>🎯 保留策略</h2>
+                <div class="radio-group">
+                    <div class="radio-item">
+                        <input type="radio" name="strategy" id="oldest" value="oldest" checked>
+                        <label for="oldest">保留最早的</label>
+                    </div>
+                    <div class="radio-item">
+                        <input type="radio" name="strategy" id="newest" value="newest">
+                        <label for="newest">保留最新的</label>
+                    </div>
+                    <div class="radio-item">
+                        <input type="radio" name="strategy" id="shortest" value="shortest_path">
+                        <label for="shortest">保留路径最短的</label>
+                    </div>
+                    <div class="radio-item">
+                        <input type="radio" name="strategy" id="longest" value="longest_path">
+                        <label for="longest">保留路径最长的</label>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 15px;">
+                    <label style="color: #888; font-size: 0.9em;">优先保留此目录下的文件（可选）：</label>
+                    <div class="priority-dir-display">
+                        <div class="path empty" id="priorityDirPath">未设置</div>
+                        <div class="priority-dir-btns">
+                            <button class="select-btn" onclick="selectPriorityDir()">选择</button>
+                            <button class="clear-btn" onclick="clearPriorityDir()">清除</button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
         
-        <!-- 操作模式 -->
+        <!-- ===== 验证备份模式的目录配置 ===== -->
+        <div id="backupMode" class="tab-content">
+            <!-- 待删除目录 -->
+            <div class="card">
+                <h2>📂 待验证目录（源目录）</h2>
+                <p style="color:#888; font-size:0.9em; margin-bottom:10px;">要检查的目录，确认其中的文件是否都已备份</p>
+                <div class="dir-picker">
+                    <div class="priority-dir-display">
+                        <div class="path empty" id="sourceDirPath">点击右侧按钮选择目录</div>
+                        <div class="priority-dir-btns">
+                            <button class="select-btn" onclick="selectSourceDir()">选择</button>
+                            <button class="clear-btn" onclick="clearSourceDir()">清除</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 备份目录 -->
+            <div class="card">
+                <h2>💾 备份目录（目标目录）</h2>
+                <p style="color:#888; font-size:0.9em; margin-bottom:10px;">用于验证文件是否存在的目录，可添加多个</p>
+                <div class="dir-picker">
+                    <div class="dir-list" id="backupDirList">
+                        <div class="empty-hint">点击下方按钮添加备份目录</div>
+                    </div>
+                    <button class="add-dir-btn" onclick="addDir('backup')">+ 添加备份目录</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 操作模式（两个模式共用） -->
         <div class="card">
             <h2>⚙️ 操作模式</h2>
             <div class="radio-group">
@@ -944,9 +1263,34 @@ HTML_PAGE = '''<!DOCTYPE html>
         const fileCategories = ''' + json.dumps(FILE_CATEGORIES, ensure_ascii=False) + ''';
         const defaultCheckedCategories = ['照片', '视频'];
         
+        // 当前模式
+        let currentMode = 'duplicate';
+        
+        // 查找重复模式的数据
         let scanDirs = [];
-        let priorityDir = '';
         let excludeDirs = [];
+        let priorityDir = '';
+        
+        // 验证备份模式的数据
+        let sourceDir = '';
+        let backupDirs = [];
+        
+        // Tab 切换
+        function switchTab(mode) {
+            currentMode = mode;
+            
+            // 更新 tab 样式
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelector(`.tab:nth-child(${mode === 'duplicate' ? 1 : 2})`).classList.add('active');
+            
+            // 切换内容显示
+            document.getElementById('duplicateMode').classList.toggle('active', mode === 'duplicate');
+            document.getElementById('backupMode').classList.toggle('active', mode === 'backup');
+            
+            // 清空之前的结果
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('log').textContent = '准备就绪，点击「开始扫描」';
+        }
         
         // 构建文件类型UI
         const fileTypesDiv = document.getElementById('fileTypes');
@@ -1000,63 +1344,49 @@ HTML_PAGE = '''<!DOCTYPE html>
             masterCheckbox.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
         }
         
+        // 目录操作通用函数
+        function renderDirList(listId, dirs, emptyText) {
+            const listEl = document.getElementById(listId);
+            if (dirs.length === 0) {
+                listEl.innerHTML = `<div class="empty-hint">${emptyText}</div>`;
+            } else {
+                listEl.innerHTML = dirs.map((dir, i) => `
+                    <div class="dir-item">
+                        <span class="path">${dir}</span>
+                        <button class="remove-btn" onclick="removeDir('${listId}', ${i})">移除</button>
+                    </div>
+                `).join('');
+            }
+        }
+        
         function renderScanDirs() {
-            const listEl = document.getElementById('scanDirList');
-            if (scanDirs.length === 0) {
-                listEl.innerHTML = '<div class="empty-hint">点击下方按钮添加要扫描的目录</div>';
-            } else {
-                listEl.innerHTML = scanDirs.map((dir, i) => `
-                    <div class="dir-item">
-                        <span class="path">${dir}</span>
-                        <button class="remove-btn" onclick="removeScanDir(${i})">移除</button>
-                    </div>
-                `).join('');
-            }
+            renderDirList('scanDirList', scanDirs, '点击下方按钮添加要扫描的目录');
         }
         
-        async function addScanDir() {
-            document.getElementById('loadingOverlay').classList.remove('hidden');
-            try {
-                const resp = await fetch('/pick-dir', { method: 'POST' });
-                const data = await resp.json();
-                if (data.path && !scanDirs.includes(data.path)) {
-                    scanDirs.push(data.path);
-                    renderScanDirs();
-                }
-            } catch (e) {
-                console.error('选择目录失败:', e);
-            }
-            document.getElementById('loadingOverlay').classList.add('hidden');
-        }
-        
-        function removeScanDir(index) {
-            scanDirs.splice(index, 1);
-            renderScanDirs();
-        }
-        
-        // 排除目录相关函数
         function renderExcludeDirs() {
-            const listEl = document.getElementById('excludeDirList');
-            if (excludeDirs.length === 0) {
-                listEl.innerHTML = '<div class="empty-hint">无排除目录</div>';
-            } else {
-                listEl.innerHTML = excludeDirs.map((dir, i) => `
-                    <div class="dir-item">
-                        <span class="path">${dir}</span>
-                        <button class="remove-btn" onclick="removeExcludeDir(${i})">移除</button>
-                    </div>
-                `).join('');
-            }
+            renderDirList('excludeDirList', excludeDirs, '无排除目录');
         }
         
-        async function addExcludeDir() {
+        function renderBackupDirs() {
+            renderDirList('backupDirList', backupDirs, '点击下方按钮添加备份目录');
+        }
+        
+        async function addDir(type) {
             document.getElementById('loadingOverlay').classList.remove('hidden');
             try {
                 const resp = await fetch('/pick-dir', { method: 'POST' });
                 const data = await resp.json();
-                if (data.path && !excludeDirs.includes(data.path)) {
-                    excludeDirs.push(data.path);
-                    renderExcludeDirs();
+                if (data.path) {
+                    if (type === 'scan' && !scanDirs.includes(data.path)) {
+                        scanDirs.push(data.path);
+                        renderScanDirs();
+                    } else if (type === 'exclude' && !excludeDirs.includes(data.path)) {
+                        excludeDirs.push(data.path);
+                        renderExcludeDirs();
+                    } else if (type === 'backup' && !backupDirs.includes(data.path)) {
+                        backupDirs.push(data.path);
+                        renderBackupDirs();
+                    }
                 }
             } catch (e) {
                 console.error('选择目录失败:', e);
@@ -1064,9 +1394,42 @@ HTML_PAGE = '''<!DOCTYPE html>
             document.getElementById('loadingOverlay').classList.add('hidden');
         }
         
-        function removeExcludeDir(index) {
-            excludeDirs.splice(index, 1);
-            renderExcludeDirs();
+        function removeDir(listId, index) {
+            if (listId === 'scanDirList') {
+                scanDirs.splice(index, 1);
+                renderScanDirs();
+            } else if (listId === 'excludeDirList') {
+                excludeDirs.splice(index, 1);
+                renderExcludeDirs();
+            } else if (listId === 'backupDirList') {
+                backupDirs.splice(index, 1);
+                renderBackupDirs();
+            }
+        }
+        
+        // 源目录（验证备份模式）
+        async function selectSourceDir() {
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            try {
+                const resp = await fetch('/pick-dir', { method: 'POST' });
+                const data = await resp.json();
+                if (data.path) {
+                    sourceDir = data.path;
+                    const pathEl = document.getElementById('sourceDirPath');
+                    pathEl.textContent = sourceDir;
+                    pathEl.classList.remove('empty');
+                }
+            } catch (e) {
+                console.error('选择目录失败:', e);
+            }
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+        
+        function clearSourceDir() {
+            sourceDir = '';
+            const pathEl = document.getElementById('sourceDirPath');
+            pathEl.textContent = '点击右侧按钮选择目录';
+            pathEl.classList.add('empty');
         }
         
         async function selectPriorityDir() {
@@ -1102,7 +1465,6 @@ HTML_PAGE = '''<!DOCTYPE html>
             });
             
             const customExt = document.getElementById('customExt').value;
-            const strategy = document.querySelector('input[name="strategy"]:checked').value;
             const mode = document.querySelector('input[name="mode"]:checked').value;
             
             if (selectedExtensions.length === 0 && !customExt) {
@@ -1110,9 +1472,21 @@ HTML_PAGE = '''<!DOCTYPE html>
                 return;
             }
             
-            if (scanDirs.length === 0) {
-                alert('请至少添加一个扫描目录！');
-                return;
+            // 根据当前模式验证输入
+            if (currentMode === 'duplicate') {
+                if (scanDirs.length === 0) {
+                    alert('请至少添加一个扫描目录！');
+                    return;
+                }
+            } else {
+                if (!sourceDir) {
+                    alert('请选择待验证的源目录！');
+                    return;
+                }
+                if (backupDirs.length === 0) {
+                    alert('请至少添加一个备份目录！');
+                    return;
+                }
             }
             
             if (mode === 'delete') {
@@ -1133,19 +1507,29 @@ HTML_PAGE = '''<!DOCTYPE html>
             document.getElementById('log').textContent = '';
             document.getElementById('results').innerHTML = '';
             
+            // 构建请求参数
+            const params = {
+                scanMode: currentMode,
+                extensions: selectedExtensions,
+                customExt,
+                mode
+            };
+            
+            if (currentMode === 'duplicate') {
+                params.scanDirs = scanDirs;
+                params.excludeDirs = excludeDirs;
+                params.strategy = document.querySelector('input[name="strategy"]:checked').value;
+                params.priorityDir = priorityDir;
+            } else {
+                params.sourceDir = sourceDir;
+                params.backupDirs = backupDirs;
+            }
+            
             try {
                 await fetch('/start', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        extensions: selectedExtensions,
-                        customExt,
-                        scanDirs,
-                        excludeDirs,
-                        strategy,
-                        priorityDir,
-                        mode
-                    })
+                    body: JSON.stringify(params)
                 });
                 
                 pollInterval = setInterval(pollStatus, 500);
@@ -1200,14 +1584,18 @@ HTML_PAGE = '''<!DOCTYPE html>
         let currentPage = 1;
         const itemsPerPage = 20;
         let allDuplicates = [];
+        let lastStats = {};
+        let lastScanMode = 'duplicate';
         
         function showResults(data) {
             allDuplicates = data.duplicates;
+            lastStats = data.stats;
+            lastScanMode = data.scan_mode || 'duplicate';
             currentPage = 1;
-            renderResults(data.stats);
+            renderResults();
         }
         
-        function renderResults(stats) {
+        function renderResults() {
             const resultsDiv = document.getElementById('results');
             
             // 图片扩展名
@@ -1237,90 +1625,169 @@ HTML_PAGE = '''<!DOCTYPE html>
             const endIdx = Math.min(startIdx + itemsPerPage, allDuplicates.length);
             const pageItems = allDuplicates.slice(startIdx, endIdx);
             
-            let html = `
-                <div class="card">
-                    <h2>📊 扫描结果</h2>
+            let html = '<div class="card"><h2>📊 ';
+            
+            // 根据模式显示不同的统计
+            if (lastScanMode === 'backup') {
+                html += '验证结果</h2>';
+                html += `
                     <div class="stats">
                         <div class="stat-item">
-                            <div class="stat-value">${stats.groups}</div>
+                            <div class="stat-value">${lastStats.total || 0}</div>
+                            <div class="stat-label">源文件总数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" style="color:#51cf66">${lastStats.backed_up || 0}</div>
+                            <div class="stat-label">✅ 已备份</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" style="color:#ff6b6b">${lastStats.not_backed_up || 0}</div>
+                            <div class="stat-label">⚠️ 未备份</div>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:20px; margin-bottom:15px; color:#888; font-size:0.9em;">
+                        <span>✅ 已备份可释放: ${lastStats.backed_up_size || '0 B'}</span>
+                        <span>⚠️ 未备份占用: ${lastStats.not_backed_up_size || '0 B'}</span>
+                    </div>
+                `;
+            } else {
+                html += '扫描结果</h2>';
+                html += `
+                    <div class="stats">
+                        <div class="stat-item">
+                            <div class="stat-value">${lastStats.groups || 0}</div>
                             <div class="stat-label">组重复</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value">${stats.files}</div>
+                            <div class="stat-value">${lastStats.files || 0}</div>
                             <div class="stat-label">个文件</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value">${stats.wasted}</div>
+                            <div class="stat-value">${lastStats.wasted || '0 B'}</div>
                             <div class="stat-label">可释放</div>
                         </div>
                     </div>
-                    
+                `;
+            }
+            
+            if (totalPages > 1) {
+                html += `
                     <div class="pagination">
                         <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>⬅ 上一页</button>
-                        <span class="page-info">第 ${currentPage} / ${totalPages} 页（共 ${allDuplicates.length} 组）</span>
+                        <span class="page-info">第 ${currentPage} / ${totalPages} 页（共 ${allDuplicates.length} 项）</span>
                         <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>下一页 ➡</button>
                     </div>
-            `;
+                `;
+            }
             
             pageItems.forEach((group, i) => {
                 const globalIdx = startIdx + i;
                 const groupId = `group_${globalIdx}`;
-                html += `
-                    <div class="dup-group" id="${groupId}">
-                        <div class="dup-header">
-                            <span>第 ${globalIdx + 1} 组 · ${group.files.length} 个文件</span>
-                            <span>大小: ${group.size}</span>
-                        </div>
-                `;
-                group.files.forEach((file, fileIdx) => {
-                    const cls = file.keep ? 'keep' : 'delete';
-                    const status = file.keep ? '✅ 保留' : '❌ 删除';
-                    const escapedPath = file.path.replace(/'/g, "\\\\'").replace(/"/g, '\\\\"');
-                    const fileId = `file_${globalIdx}_${fileIdx}`;
-                    
-                    let thumbHtml = '';
-                    if (isImage(file.path)) {
-                        thumbHtml = `<img class="thumbnail" src="/thumb?path=${encodeURIComponent(file.path)}" 
-                                         onclick="showPreview('${escapedPath}')" 
-                                         onerror="this.outerHTML='<div class=\\'no-thumb\\'>🖼</div>'"
-                                         loading="lazy"
-                                         title="点击预览大图">`;
-                    } else {
-                        thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
-                    }
-                    
-                    // 删除按钮（保留的文件不显示删除按钮）
-                    let actionHtml = '';
-                    if (!file.keep) {
-                        actionHtml = `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">🗑️ 删除</button>`;
-                    }
-                    
-                    html += `
-                        <div class="dup-file ${cls}" id="${fileId}">
-                            ${thumbHtml}
-                            <span class="status" id="status_${fileId}">${status}</span>
-                            <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
-                            <span class="mtime">${file.mtime}</span>
-                            ${actionHtml}
-                        </div>
-                    `;
-                });
                 
-                // 组操作按钮
-                const deleteFiles = group.files.filter(f => !f.keep);
-                if (deleteFiles.length > 0) {
-                    const filesJson = JSON.stringify(deleteFiles.map(f => f.path)).replace(/'/g, "\\\\'").replace(/"/g, '&quot;');
+                // 验证备份模式的显示
+                if (lastScanMode === 'backup') {
+                    const isBackedUp = group.type === 'backed_up';
+                    const statusIcon = isBackedUp ? '✅' : '⚠️';
+                    const statusText = isBackedUp ? '已备份 - 可删除' : '未备份 - 请检查';
+                    const borderColor = isBackedUp ? '#51cf66' : '#ff6b6b';
+                    
                     html += `
-                        <div class="group-actions">
-                            <button class="group-delete-btn" id="groupbtn_${globalIdx}" onclick="deleteGroup(${globalIdx}, '${filesJson}')">
-                                🗑️ 删除本组 ${deleteFiles.length} 个标记文件
-                            </button>
-                            <span style="color:#888; font-size:0.85em; line-height:2;">释放 ${group.size}</span>
-                        </div>
+                        <div class="dup-group" id="${groupId}" style="border-left-color: ${borderColor}">
+                            <div class="dup-header">
+                                <span>${statusIcon} ${statusText}</span>
+                                <span>大小: ${group.size}</span>
+                            </div>
                     `;
+                    
+                    group.files.forEach((file, fileIdx) => {
+                        const fileId = `file_${globalIdx}_${fileIdx}`;
+                        const escapedPath = file.path.replace(/'/g, "\\\\'").replace(/"/g, '\\\\"');
+                        
+                        let thumbHtml = '';
+                        if (isImage(file.path)) {
+                            thumbHtml = `<img class="thumbnail" src="/thumb?path=${encodeURIComponent(file.path)}" 
+                                             onclick="showPreview('${escapedPath}')" 
+                                             onerror="this.outerHTML='<div class=\\'no-thumb\\'>🖼</div>'"
+                                             loading="lazy"
+                                             title="点击预览大图">`;
+                        } else {
+                            thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
+                        }
+                        
+                        html += `
+                            <div class="dup-file ${isBackedUp ? 'delete' : 'keep'}" id="${fileId}">
+                                ${thumbHtml}
+                                <span class="status" id="status_${fileId}">${isBackedUp ? '可删除' : '请保留'}</span>
+                                <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
+                                <span class="mtime">${file.mtime}</span>
+                                ${isBackedUp ? `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">🗑️ 删除</button>` : ''}
+                            </div>
+                        `;
+                        
+                        // 显示备份位置
+                        if (isBackedUp && group.backup_path) {
+                            html += `<div style="padding: 5px 12px 10px 82px; color: #888; font-size: 0.8em;">💾 备份于: ${group.backup_path}</div>`;
+                        }
+                    });
+                    
+                    html += '</div>';
+                } else {
+                    // 原有的重复文件模式显示
+                    html += `
+                        <div class="dup-group" id="${groupId}">
+                            <div class="dup-header">
+                                <span>第 ${globalIdx + 1} 组 · ${group.files.length} 个文件</span>
+                                <span>大小: ${group.size}</span>
+                            </div>
+                    `;
+                    group.files.forEach((file, fileIdx) => {
+                        const cls = file.keep ? 'keep' : 'delete';
+                        const status = file.keep ? '✅ 保留' : '❌ 删除';
+                        const escapedPath = file.path.replace(/'/g, "\\\\'").replace(/"/g, '\\\\"');
+                        const fileId = `file_${globalIdx}_${fileIdx}`;
+                        
+                        let thumbHtml = '';
+                        if (isImage(file.path)) {
+                            thumbHtml = `<img class="thumbnail" src="/thumb?path=${encodeURIComponent(file.path)}" 
+                                             onclick="showPreview('${escapedPath}')" 
+                                             onerror="this.outerHTML='<div class=\\'no-thumb\\'>🖼</div>'"
+                                             loading="lazy"
+                                             title="点击预览大图">`;
+                        } else {
+                            thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
+                        }
+                        
+                        let actionHtml = '';
+                        if (!file.keep) {
+                            actionHtml = `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">🗑️ 删除</button>`;
+                        }
+                        
+                        html += `
+                            <div class="dup-file ${cls}" id="${fileId}">
+                                ${thumbHtml}
+                                <span class="status" id="status_${fileId}">${status}</span>
+                                <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
+                                <span class="mtime">${file.mtime}</span>
+                                ${actionHtml}
+                            </div>
+                        `;
+                    });
+                    
+                    const deleteFiles = group.files.filter(f => !f.keep);
+                    if (deleteFiles.length > 0) {
+                        const filesJson = JSON.stringify(deleteFiles.map(f => f.path)).replace(/'/g, "\\\\'").replace(/"/g, '&quot;');
+                        html += `
+                            <div class="group-actions">
+                                <button class="group-delete-btn" id="groupbtn_${globalIdx}" onclick="deleteGroup(${globalIdx}, '${filesJson}')">
+                                    🗑️ 删除本组 ${deleteFiles.length} 个标记文件
+                                </button>
+                                <span style="color:#888; font-size:0.85em; line-height:2;">释放 ${group.size}</span>
+                            </div>
+                        `;
+                    }
+                    
+                    html += '</div>';
                 }
-                
-                html += '</div>';
             });
             
             if (totalPages > 1) {
@@ -1341,7 +1808,7 @@ HTML_PAGE = '''<!DOCTYPE html>
         function prevPage() {
             if (currentPage > 1) {
                 currentPage--;
-                renderResults(lastStats);
+                renderResults();
             }
         }
         
@@ -1349,18 +1816,9 @@ HTML_PAGE = '''<!DOCTYPE html>
             const totalPages = Math.ceil(allDuplicates.length / itemsPerPage);
             if (currentPage < totalPages) {
                 currentPage++;
-                renderResults(lastStats);
+                renderResults();
             }
         }
-        
-        let lastStats = {};
-        
-        // 修改 pollStatus 保存 stats
-        const originalShowResults = showResults;
-        showResults = function(data) {
-            lastStats = data.stats;
-            originalShowResults(data);
-        };
         
         async function openInFinder(path) {
             try {
@@ -1637,17 +2095,31 @@ class RequestHandler(BaseHTTPRequestHandler):
                     if ext:
                         extensions.add(ext)
             
-            thread = threading.Thread(
-                target=run_scan,
-                args=(
-                    params.get('scanDirs', []),
-                    extensions,
-                    params.get('strategy', 'oldest'),
-                    params.get('priorityDir', ''),
-                    params.get('mode', 'dryrun'),
-                    params.get('excludeDirs', [])
+            scan_mode = params.get('scanMode', 'duplicate')
+            
+            if scan_mode == 'duplicate':
+                thread = threading.Thread(
+                    target=run_scan,
+                    args=(
+                        params.get('scanDirs', []),
+                        extensions,
+                        params.get('strategy', 'oldest'),
+                        params.get('priorityDir', ''),
+                        params.get('mode', 'dryrun'),
+                        params.get('excludeDirs', [])
+                    )
                 )
-            )
+            else:
+                thread = threading.Thread(
+                    target=run_backup_verify,
+                    args=(
+                        params.get('sourceDir', ''),
+                        params.get('backupDirs', []),
+                        extensions,
+                        params.get('mode', 'dryrun')
+                    )
+                )
+            
             thread.daemon = True
             thread.start()
             
