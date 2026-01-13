@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-智能重复文件查找工具 - 网页版 v3
-Duplicate File Finder - Web UI
+File Organizer - Web UI v5.1
+智能文件整理工具 - 网页版
 
-零依赖！运行后自动打开浏览器。
-支持原生目录选择对话框。
+Zero dependencies! Auto-opens browser after launch.
+Supports native macOS directory picker dialog.
 
-用法: python3 find_duplicates_web.py
+Usage: python3 find_duplicates_web.py
 """
 
 import os
@@ -23,7 +23,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import socket
 
-# ============ 文件类型定义 ============
+# ============ File Type Definitions ============
 
 FILE_CATEGORIES = {
     "照片": ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.tif',
@@ -49,7 +49,7 @@ SKIP_DIRS = {
     '.npm', '.cargo', '.rustup', '.pyenv', '.rbenv', '.nvm',
 }
 
-# ============ 全局状态 ============
+# ============ Global State ============
 
 scan_state = {
     "running": False,
@@ -62,12 +62,12 @@ scan_state = {
 
 
 def pick_directory():
-    """使用 macOS 原生对话框选择目录"""
+    """使用 macOS 原生对话框选择目录 / Use macOS native dialog to select directory"""
     script = '''
     tell application "System Events"
         activate
     end tell
-    set chosenFolder to choose folder with prompt "选择目录"
+    set chosenFolder to choose folder with prompt "Select Directory"
     return POSIX path of chosenFolder
     '''
     try:
@@ -128,7 +128,7 @@ def generate_thumbnail(filepath, max_size=120):
         
         return None, None
     except Exception as e:
-        print(f"缩略图生成失败: {e}")
+        print(f"Thumbnail generation failed: {e}")
         return None, None
 
 
@@ -214,11 +214,11 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
         return False
     
     try:
-        add_log(f"🔍 开始扫描...")
-        add_log(f"📂 目录: {', '.join(dirs)}")
+        add_log(f"🔍 Starting scan...")
+        add_log(f"📂 Directories: {', '.join(dirs)}")
         if exclude_dirs:
-            add_log(f"🚫 排除: {', '.join(exclude_dirs)}")
-        add_log(f"📄 扩展名: {', '.join(sorted(extensions))}")
+            add_log(f"🚫 Excluding: {', '.join(exclude_dirs)}")
+        add_log(f"📄 Extensions: {', '.join(sorted(extensions))}")
         
         all_files = []
         total_size = 0
@@ -229,7 +229,7 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
             
             root = Path(scan_dir).expanduser().resolve()
             if not root.exists():
-                add_log(f"⚠️ 目录不存在: {root}")
+                add_log(f"⚠️ Directory not found: {root}")
                 continue
             
             for dirpath, dirnames, filenames in os.walk(root):
@@ -254,18 +254,18 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
                                 all_files.append(filepath)
                                 total_size += size
                                 if len(all_files) % 500 == 0:
-                                    scan_state["progress"] = f"已发现 {len(all_files)} 个文件..."
+                                    scan_state["progress"] = f"Found {len(all_files)} files..."
                         except:
                             pass
         
         if not scan_state["running"]:
-            add_log("⏹️ 扫描已停止")
+            add_log("⏹️ Scan stopped")
             scan_state["running"] = False
             return
         
-        add_log(f"✅ 发现 {len(all_files)} 个文件，总大小 {format_size(total_size)}")
+        add_log(f"✅ Found {len(all_files)} files, total size {format_size(total_size)}")
         
-        scan_state["progress"] = "计算哈希值..."
+        scan_state["progress"] = "Calculating hashes..."
         size_groups = defaultdict(list)
         for f in all_files:
             try:
@@ -275,7 +275,7 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
         
         potential = {s: fs for s, fs in size_groups.items() if len(fs) > 1}
         files_to_hash = sum(len(fs) for fs in potential.values())
-        add_log(f"🔐 {files_to_hash} 个文件需要计算哈希")
+        add_log(f"🔐 {files_to_hash} files need hash calculation")
         
         hash_groups = defaultdict(list)
         processed = 0
@@ -292,18 +292,18 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
                 processed += 1
                 if processed % 50 == 0 or processed == files_to_hash:
                     percent = int((processed / files_to_hash) * 100) if files_to_hash > 0 else 0
-                    scan_state["progress"] = f"哈希: {processed}/{files_to_hash}"
+                    scan_state["progress"] = f"Hash: {processed}/{files_to_hash}"
                     scan_state["progress_percent"] = percent
         
         if not scan_state["running"]:
-            add_log("⏹️ 扫描已停止")
+            add_log("⏹️ Scan stopped")
             scan_state["running"] = False
             return
         
         duplicates = {h: fs for h, fs in hash_groups.items() if len(fs) > 1}
         
         if not duplicates:
-            add_log("🎉 没有找到重复文件！")
+            add_log("🎉 No duplicate files found!")
             scan_state["stats"] = {"groups": 0, "files": 0, "wasted": "0 B"}
             scan_state["running"] = False
             return
@@ -318,7 +318,7 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
             "wasted": format_size(total_wasted)
         }
         
-        add_log(f"📊 发现 {total_groups} 组重复，可释放 {format_size(total_wasted)}")
+        add_log(f"📊 Found {total_groups} duplicate groups, can free {format_size(total_wasted)}")
         
         sorted_dups = sorted(
             duplicates.items(),
@@ -363,19 +363,19 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
                         deleted_count += 1
                         deleted_size += file_size
                     except Exception as e:
-                        add_log(f"⚠️ 删除失败: {filepath} - {e}")
+                        add_log(f"⚠️ Delete failed: {filepath} - {e}")
             
             result_groups.append(group_info)
         
         scan_state["duplicates"] = result_groups
         
         if mode == "dryrun":
-            add_log("✅ 扫描完成（Dry Run 模式，未删除文件）")
+            add_log("✅ Scan complete (Dry Run mode, no files deleted)")
         else:
-            add_log(f"✅ 完成！删除 {deleted_count} 个文件，释放 {format_size(deleted_size)}")
+            add_log(f"✅ Done! Deleted {deleted_count} files, freed {format_size(deleted_size)}")
         
     except Exception as e:
-        add_log(f"❌ 错误: {e}")
+        add_log(f"❌ Error: {e}")
     
     scan_state["running"] = False
 
@@ -394,18 +394,18 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
     }
     
     try:
-        add_log(f"✅ 验证备份完整性...")
-        add_log(f"📂 源目录: {source_dir}")
-        add_log(f"💾 备份目录: {', '.join(backup_dirs)}")
+        add_log(f"✅ Verifying backup integrity...")
+        add_log(f"📂 Source: {source_dir}")
+        add_log(f"💾 Backup dirs: {', '.join(backup_dirs)}")
         
         source_path = Path(source_dir).expanduser().resolve()
         if not source_path.exists():
-            add_log(f"❌ 源目录不存在: {source_path}")
+            add_log(f"❌ Source directory not found: {source_path}")
             scan_state["running"] = False
             return
         
         # 第一步：收集源目录的所有文件
-        add_log(f"📄 扫描源目录...")
+        add_log(f"📄 Scanning source directory...")
         source_files = []
         
         for dirpath, dirnames, filenames in os.walk(source_path):
@@ -423,25 +423,25 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
                         if size > 0:
                             source_files.append(filepath)
                             if len(source_files) % 200 == 0:
-                                scan_state["progress"] = f"源目录: 已发现 {len(source_files)} 个文件..."
+                                scan_state["progress"] = f"Source: found {len(source_files)} files..."
                     except:
                         pass
         
         if not scan_state["running"]:
-            add_log("⏹️ 已停止")
+            add_log("⏹️ Stopped")
             scan_state["running"] = False
             return
         
-        add_log(f"✅ 源目录共 {len(source_files)} 个文件")
+        add_log(f"✅ Source has {len(source_files)} files")
         
         if len(source_files) == 0:
-            add_log("⚠️ 源目录没有找到符合条件的文件")
+            add_log("⚠️ No matching files found in source directory")
             scan_state["stats"] = {"total": 0, "backed_up": 0, "not_backed_up": 0}
             scan_state["running"] = False
             return
         
         # 第二步：计算源文件的哈希
-        add_log(f"🔐 计算源文件哈希...")
+        add_log(f"🔐 Calculating source file hashes...")
         source_file_info = []  # [(filepath, hash, size), ...]
         
         for i, filepath in enumerate(source_files):
@@ -454,18 +454,18 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
             
             if (i + 1) % 50 == 0 or i == len(source_files) - 1:
                 percent = int(((i + 1) / len(source_files)) * 40)
-                scan_state["progress"] = f"源文件哈希: {i + 1}/{len(source_files)}"
+                scan_state["progress"] = f"Source hash: {i + 1}/{len(source_files)}"
                 scan_state["progress_percent"] = percent
         
         if not scan_state["running"]:
-            add_log("⏹️ 已停止")
+            add_log("⏹️ Stopped")
             scan_state["running"] = False
             return
         
-        add_log(f"✅ 源文件哈希计算完成")
+        add_log(f"✅ Source file hashes calculated")
         
         # 第三步：扫描备份目录，建立哈希索引
-        add_log(f"💾 扫描备份目录并计算哈希...")
+        add_log(f"💾 Scanning backup directories...")
         backup_hashes = {}  # hash -> filepath
         backup_file_count = 0
         
@@ -487,7 +487,7 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
                         except:
                             pass
         
-        add_log(f"💾 备份目录共 {total_backup_files} 个文件需要处理")
+        add_log(f"💾 Backup dirs have {total_backup_files} files to process")
         
         # 计算备份文件哈希
         for backup_dir in backup_dirs:
@@ -496,7 +496,7 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
             
             backup_path = Path(backup_dir).expanduser().resolve()
             if not backup_path.exists():
-                add_log(f"⚠️ 备份目录不存在: {backup_path}")
+                add_log(f"⚠️ Backup directory not found: {backup_path}")
                 continue
             
             for dirpath, dirnames, filenames in os.walk(backup_path):
@@ -518,13 +518,13 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
                                 backup_file_count += 1
                                 if backup_file_count % 50 == 0:
                                     percent = 40 + int((backup_file_count / max(total_backup_files, 1)) * 55)
-                                    scan_state["progress"] = f"备份哈希: {backup_file_count}/{total_backup_files}"
+                                    scan_state["progress"] = f"Backup hash: {backup_file_count}/{total_backup_files}"
                                     scan_state["progress_percent"] = min(percent, 95)
                         except:
                             pass
         
         if not scan_state["running"]:
-            add_log("⏹️ 已停止")
+            add_log("⏹️ Stopped")
             scan_state["running"] = False
             return
         
@@ -561,9 +561,9 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
             "not_backed_up_size": format_size(not_backed_up_size)
         }
         
-        add_log(f"📊 验证完成！")
-        add_log(f"   ✅ 已备份: {backed_up_count} 个文件 ({format_size(backed_up_size)})")
-        add_log(f"   ⚠️ 未备份: {not_backed_up_count} 个文件 ({format_size(not_backed_up_size)})")
+        add_log(f"📊 Verification complete!")
+        add_log(f"   ✅ Backed up: {backed_up_count} files ({format_size(backed_up_size)})")
+        add_log(f"   ⚠️ Not backed up: {not_backed_up_count} files ({format_size(not_backed_up_size)})")
         
         # 构建结果
         results = []
@@ -620,14 +620,14 @@ def run_backup_verify(source_dir, backup_dirs, extensions, mode):
                     deleted_count += 1
                     deleted_size += file_size
                 except Exception as e:
-                    add_log(f"⚠️ 删除失败: {filepath} - {e}")
+                    add_log(f"⚠️ Delete failed: {filepath} - {e}")
             
-            add_log(f"✅ 已删除 {deleted_count} 个已备份文件，释放 {format_size(deleted_size)}")
+            add_log(f"✅ Deleted {deleted_count} backed up files, freed {format_size(deleted_size)}")
         else:
-            add_log("✅ Dry Run 模式，未删除文件")
+            add_log("✅ Dry Run mode, no files deleted")
         
     except Exception as e:
-        add_log(f"❌ 错误: {e}")
+        add_log(f"❌ Error: {e}")
     
     scan_state["running"] = False
 
@@ -2141,7 +2141,7 @@ def get_html_page():
             
             // 清空之前的结果
             document.getElementById('results').innerHTML = '';
-            document.getElementById('log').textContent = '准备就绪，点击「开始扫描」';
+            document.getElementById('log').textContent = t('ready');
         }
         
         // 构建文件类型UI
@@ -2274,7 +2274,7 @@ def get_html_page():
                     }
                 }
             } catch (e) {
-                console.error('选择目录失败:', e);
+                console.error('Failed to select directory:', e);
             }
             document.getElementById('loadingOverlay').classList.add('hidden');
         }
@@ -2305,7 +2305,7 @@ def get_html_page():
                     pathEl.classList.remove('empty');
                 }
             } catch (e) {
-                console.error('选择目录失败:', e);
+                console.error('Failed to select directory:', e);
             }
             document.getElementById('loadingOverlay').classList.add('hidden');
         }
@@ -2313,7 +2313,7 @@ def get_html_page():
         function clearSourceDir() {
             sourceDir = '';
             const pathEl = document.getElementById('sourceDirPath');
-            pathEl.textContent = '点击右侧按钮选择目录';
+            pathEl.textContent = t('click_to_select');
             pathEl.classList.add('empty');
         }
         
@@ -2329,7 +2329,7 @@ def get_html_page():
                     pathEl.classList.remove('empty');
                 }
             } catch (e) {
-                console.error('选择目录失败:', e);
+                console.error('Failed to select directory:', e);
             }
             document.getElementById('loadingOverlay').classList.add('hidden');
         }
@@ -2337,7 +2337,7 @@ def get_html_page():
         function clearPriorityDir() {
             priorityDir = '';
             const pathEl = document.getElementById('priorityDirPath');
-            pathEl.textContent = '未设置';
+            pathEl.textContent = t('not_set');
             pathEl.classList.add('empty');
         }
         
@@ -2434,7 +2434,7 @@ def get_html_page():
                 document.getElementById('log').scrollTop = document.getElementById('log').scrollHeight;
                 
                 // 更新进度条
-                if (data.progress && data.progress.includes('哈希')) {
+                if (data.progress && (data.progress.includes('Hash') || data.progress.includes('hash'))) {
                     document.getElementById('progressBar').style.display = 'block';
                     document.getElementById('progressText').textContent = data.progress + ' (' + data.progress_percent + '%)';
                     document.getElementById('progressBarInner').style.width = data.progress_percent + '%';
@@ -3124,18 +3124,18 @@ def main():
     server = HTTPServer(('127.0.0.1', port), RequestHandler)
     
     url = f'http://127.0.0.1:{port}'
-    print(f"\n🚀 重复文件查找工具已启动！")
-    print(f"📍 地址: {url}")
-    print(f"\n正在打开浏览器...")
-    print(f"（如果浏览器没有自动打开，请手动访问上面的地址）")
-    print(f"\n按 Ctrl+C 退出\n")
+    print(f"\n🚀 File Organizer started!")
+    print(f"📍 URL: {url}")
+    print(f"\nOpening browser...")
+    print(f"(If browser doesn't open automatically, please visit the URL above)")
+    print(f"\nPress Ctrl+C to exit\n")
     
     webbrowser.open(url)
     
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n👋 再见！")
+        print("\n👋 Goodbye!")
         server.shutdown()
 
 
