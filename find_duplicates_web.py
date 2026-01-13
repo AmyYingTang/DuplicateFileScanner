@@ -92,22 +92,44 @@ def open_in_finder(filepath):
         pass
 
 
+# 缩略图缓存目录
+import tempfile
+THUMB_CACHE_DIR = os.path.join(tempfile.gettempdir(), 'dup_finder_thumbs')
+os.makedirs(THUMB_CACHE_DIR, exist_ok=True)
+
+
 def generate_thumbnail(filepath, max_size=120):
-    """使用 macOS sips 命令生成缩略图"""
+    """使用 macOS sips 命令生成真正的缩略图"""
     try:
-        # 使用 sips 获取图片数据并缩放
+        # 用文件路径的hash作为缓存文件名
+        path_hash = hashlib.md5(filepath.encode()).hexdigest()[:16]
+        thumb_path = os.path.join(THUMB_CACHE_DIR, f"{path_hash}.jpg")
+        
+        # 如果缓存存在，直接返回
+        if os.path.exists(thumb_path):
+            with open(thumb_path, 'rb') as f:
+                return f.read(), 'image/jpeg'
+        
+        # 使用 sips 生成缩略图
+        # 先复制到临时文件（避免修改原图）
+        temp_file = os.path.join(THUMB_CACHE_DIR, f"{path_hash}_temp.jpg")
+        
+        # 用 sips 转换并缩放
         result = subprocess.run(
-            ['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', filepath],
+            ['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '60',
+             '-Z', str(max_size), filepath, '--out', thumb_path],
             capture_output=True,
-            text=True,
-            timeout=5
+            timeout=10
         )
         
-        # 直接读取原图（对于小图）或让浏览器缩放
-        with open(filepath, 'rb') as f:
-            return f.read()
-    except:
-        return None
+        if result.returncode == 0 and os.path.exists(thumb_path):
+            with open(thumb_path, 'rb') as f:
+                return f.read(), 'image/jpeg'
+        
+        return None, None
+    except Exception as e:
+        print(f"缩略图生成失败: {e}")
+        return None, None
 
 
 def get_mime_type(filepath):
@@ -648,6 +670,41 @@ HTML_PAGE = '''<!DOCTYPE html>
             color: #00d2ff;
         }
         .dup-file .mtime { color: #888; font-size: 0.85em; }
+        .dup-file .delete-btn {
+            background: rgba(255,107,107,0.2);
+            border: none;
+            color: #ff6b6b;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8em;
+            white-space: nowrap;
+        }
+        .dup-file .delete-btn:hover { background: rgba(255,107,107,0.4); }
+        .dup-file .delete-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .dup-file .deleted-label {
+            color: #888;
+            font-size: 0.8em;
+            padding: 5px 10px;
+        }
+        .dup-group .group-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        .dup-group .group-delete-btn {
+            background: rgba(255,107,107,0.15);
+            border: 1px solid rgba(255,107,107,0.3);
+            color: #ff6b6b;
+            padding: 8px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85em;
+        }
+        .dup-group .group-delete-btn:hover { background: rgba(255,107,107,0.3); }
+        .dup-group .group-delete-btn:disabled { opacity: 0.3; cursor: not-allowed; }
         .dup-file .thumbnail {
             width: 60px;
             height: 60px;
@@ -695,6 +752,25 @@ HTML_PAGE = '''<!DOCTYPE html>
             right: 30px;
             color: #888;
             font-size: 0.9em;
+        }
+        
+        /* 分页控制 */
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+        }
+        .pagination button {
+            padding: 8px 20px;
+            font-size: 0.9em;
+        }
+        .pagination .page-info {
+            color: #888;
         }
         .keep .status { color: #51cf66; }
         .delete .status { color: #ff6b6b; }
@@ -1043,7 +1119,18 @@ HTML_PAGE = '''<!DOCTYPE html>
             document.getElementById('progressBar').style.display = 'none';
         }
         
+        // 分页相关
+        let currentPage = 1;
+        const itemsPerPage = 20;
+        let allDuplicates = [];
+        
         function showResults(data) {
+            allDuplicates = data.duplicates;
+            currentPage = 1;
+            renderResults(data.stats);
+        }
+        
+        function renderResults(stats) {
             const resultsDiv = document.getElementById('results');
             
             // 图片扩展名
@@ -1059,10 +1146,6 @@ HTML_PAGE = '''<!DOCTYPE html>
                 return imageExts.includes(getFileExt(path));
             }
             
-            function isVideo(path) {
-                return videoExts.includes(getFileExt(path));
-            }
-            
             function getFileIcon(path) {
                 const ext = getFileExt(path);
                 if (videoExts.includes(ext)) return '🎬';
@@ -1072,63 +1155,135 @@ HTML_PAGE = '''<!DOCTYPE html>
                 return '📄';
             }
             
+            const totalPages = Math.ceil(allDuplicates.length / itemsPerPage);
+            const startIdx = (currentPage - 1) * itemsPerPage;
+            const endIdx = Math.min(startIdx + itemsPerPage, allDuplicates.length);
+            const pageItems = allDuplicates.slice(startIdx, endIdx);
+            
             let html = `
                 <div class="card">
                     <h2>📊 扫描结果</h2>
                     <div class="stats">
                         <div class="stat-item">
-                            <div class="stat-value">${data.stats.groups}</div>
+                            <div class="stat-value">${stats.groups}</div>
                             <div class="stat-label">组重复</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value">${data.stats.files}</div>
+                            <div class="stat-value">${stats.files}</div>
                             <div class="stat-label">个文件</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value">${data.stats.wasted}</div>
+                            <div class="stat-value">${stats.wasted}</div>
                             <div class="stat-label">可释放</div>
                         </div>
                     </div>
+                    
+                    <div class="pagination">
+                        <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>⬅ 上一页</button>
+                        <span class="page-info">第 ${currentPage} / ${totalPages} 页（共 ${allDuplicates.length} 组）</span>
+                        <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>下一页 ➡</button>
+                    </div>
             `;
             
-            data.duplicates.forEach((group, i) => {
+            pageItems.forEach((group, i) => {
+                const globalIdx = startIdx + i;
+                const groupId = `group_${globalIdx}`;
                 html += `
-                    <div class="dup-group">
+                    <div class="dup-group" id="${groupId}">
                         <div class="dup-header">
-                            <span>第 ${i + 1} 组 · ${group.files.length} 个文件</span>
+                            <span>第 ${globalIdx + 1} 组 · ${group.files.length} 个文件</span>
                             <span>大小: ${group.size}</span>
                         </div>
                 `;
-                group.files.forEach(file => {
+                group.files.forEach((file, fileIdx) => {
                     const cls = file.keep ? 'keep' : 'delete';
                     const status = file.keep ? '✅ 保留' : '❌ 删除';
-                    const escapedPath = file.path.replace(/'/g, "\\\\'");
+                    const escapedPath = file.path.replace(/'/g, "\\\\'").replace(/"/g, '\\\\"');
+                    const fileId = `file_${globalIdx}_${fileIdx}`;
                     
                     let thumbHtml = '';
                     if (isImage(file.path)) {
                         thumbHtml = `<img class="thumbnail" src="/thumb?path=${encodeURIComponent(file.path)}" 
                                          onclick="showPreview('${escapedPath}')" 
-                                         onerror="this.style.display='none'"
+                                         onerror="this.outerHTML='<div class=\\'no-thumb\\'>🖼</div>'"
+                                         loading="lazy"
                                          title="点击预览大图">`;
                     } else {
                         thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
                     }
                     
+                    // 删除按钮（保留的文件不显示删除按钮）
+                    let actionHtml = '';
+                    if (!file.keep) {
+                        actionHtml = `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">🗑️ 删除</button>`;
+                    }
+                    
                     html += `
-                        <div class="dup-file ${cls}">
+                        <div class="dup-file ${cls}" id="${fileId}">
                             ${thumbHtml}
-                            <span class="status">${status}</span>
+                            <span class="status" id="status_${fileId}">${status}</span>
                             <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
                             <span class="mtime">${file.mtime}</span>
+                            ${actionHtml}
                         </div>
                     `;
                 });
+                
+                // 组操作按钮
+                const deleteFiles = group.files.filter(f => !f.keep);
+                if (deleteFiles.length > 0) {
+                    const filesJson = JSON.stringify(deleteFiles.map(f => f.path)).replace(/'/g, "\\\\'").replace(/"/g, '&quot;');
+                    html += `
+                        <div class="group-actions">
+                            <button class="group-delete-btn" id="groupbtn_${globalIdx}" onclick="deleteGroup(${globalIdx}, '${filesJson}')">
+                                🗑️ 删除本组 ${deleteFiles.length} 个标记文件
+                            </button>
+                            <span style="color:#888; font-size:0.85em; line-height:2;">释放 ${group.size}</span>
+                        </div>
+                    `;
+                }
+                
                 html += '</div>';
             });
             
+            if (totalPages > 1) {
+                html += `
+                    <div class="pagination">
+                        <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>⬅ 上一页</button>
+                        <span class="page-info">第 ${currentPage} / ${totalPages} 页</span>
+                        <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>下一页 ➡</button>
+                    </div>
+                `;
+            }
+            
             html += '</div>';
             resultsDiv.innerHTML = html;
+            resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+        
+        function prevPage() {
+            if (currentPage > 1) {
+                currentPage--;
+                renderResults(lastStats);
+            }
+        }
+        
+        function nextPage() {
+            const totalPages = Math.ceil(allDuplicates.length / itemsPerPage);
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderResults(lastStats);
+            }
+        }
+        
+        let lastStats = {};
+        
+        // 修改 pollStatus 保存 stats
+        const originalShowResults = showResults;
+        showResults = function(data) {
+            lastStats = data.stats;
+            originalShowResults(data);
+        };
         
         async function openInFinder(path) {
             try {
@@ -1150,6 +1305,96 @@ HTML_PAGE = '''<!DOCTYPE html>
         
         function closePreview() {
             document.getElementById('previewModal').classList.add('hidden');
+        }
+        
+        async function deleteFile(path, fileId, silent = false) {
+            if (!silent && !confirm('确定要将此文件移到废纸篓吗？\\n\\n' + path)) {
+                return false;
+            }
+            
+            const btn = document.getElementById('btn_' + fileId);
+            if (btn) btn.disabled = true;
+            
+            try {
+                const resp = await fetch('/delete-file', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({path: path})
+                });
+                const result = await resp.json();
+                
+                if (result.success) {
+                    // 更新UI显示已删除
+                    const fileEl = document.getElementById(fileId);
+                    if (fileEl) {
+                        fileEl.style.opacity = '0.4';
+                        const statusEl = document.getElementById('status_' + fileId);
+                        if (statusEl) statusEl.textContent = '🗑️ 已删除';
+                        if (btn) btn.outerHTML = '<span class="deleted-label">已删除</span>';
+                    }
+                    return true;
+                } else {
+                    alert('删除失败: ' + (result.error || '未知错误'));
+                    if (btn) btn.disabled = false;
+                    return false;
+                }
+            } catch (e) {
+                alert('删除失败: ' + e);
+                if (btn) btn.disabled = false;
+                return false;
+            }
+        }
+        
+        async function deleteGroup(groupIdx, filesJson) {
+            const files = JSON.parse(filesJson.replace(/&quot;/g, '"'));
+            
+            if (!confirm(`确定要将本组 ${files.length} 个文件移到废纸篓吗？`)) {
+                return;
+            }
+            
+            const groupBtn = document.getElementById('groupbtn_' + groupIdx);
+            if (groupBtn) {
+                groupBtn.disabled = true;
+                groupBtn.textContent = '⏳ 删除中...';
+            }
+            
+            let successCount = 0;
+            for (let i = 0; i < files.length; i++) {
+                const fileId = `file_${groupIdx}_${i + 1}`; // +1 因为第一个是保留的
+                // 查找正确的fileId
+                const path = files[i];
+                
+                try {
+                    const resp = await fetch('/delete-file', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({path: path})
+                    });
+                    const result = await resp.json();
+                    
+                    if (result.success) {
+                        successCount++;
+                        // 更新对应的UI元素
+                        const allFiles = document.querySelectorAll(`#group_${groupIdx} .dup-file`);
+                        allFiles.forEach(el => {
+                            const pathEl = el.querySelector('.path');
+                            if (pathEl && pathEl.textContent === path) {
+                                el.style.opacity = '0.4';
+                                const statusEl = el.querySelector('.status');
+                                if (statusEl) statusEl.textContent = '🗑️ 已删除';
+                                const btn = el.querySelector('.delete-btn');
+                                if (btn) btn.outerHTML = '<span class="deleted-label">已删除</span>';
+                            }
+                        });
+                    }
+                } catch (e) {
+                    console.error('删除失败:', path, e);
+                }
+            }
+            
+            if (groupBtn) {
+                groupBtn.textContent = `✅ 已删除 ${successCount}/${files.length} 个文件`;
+            }
         }
         
         function exportReport() {
@@ -1212,8 +1457,24 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(scan_state, ensure_ascii=False).encode('utf-8'))
         
-        elif path == '/thumb' or path == '/file':
-            # 获取文件路径参数
+        elif path == '/thumb':
+            # 生成缩略图
+            params = parse_qs(parsed.query)
+            filepath = params.get('path', [''])[0]
+            
+            if filepath and os.path.exists(filepath):
+                thumb_data, mime_type = generate_thumbnail(filepath)
+                if thumb_data:
+                    self.send_response(200)
+                    self.send_header('Content-Type', mime_type)
+                    self.send_header('Cache-Control', 'max-age=86400')
+                    self.end_headers()
+                    self.wfile.write(thumb_data)
+                    return
+            self.send_error(404)
+        
+        elif path == '/file':
+            # 获取原始文件（用于预览大图）
             params = parse_qs(parsed.query)
             filepath = params.get('path', [''])[0]
             
@@ -1257,6 +1518,32 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(b'{"status": "ok"}')
+        
+        elif self.path == '/delete-file':
+            content_length = int(self.headers['Content-Length'])
+            body = self.rfile.read(content_length)
+            params = json.loads(body)
+            filepath = params.get('path', '')
+            
+            result = {"success": False}
+            
+            if filepath and os.path.exists(filepath):
+                try:
+                    # 移到废纸篓
+                    ret = os.system(f'osascript -e \'tell application "Finder" to delete POSIX file "{filepath}"\'')
+                    if ret == 0:
+                        result = {"success": True}
+                    else:
+                        result = {"success": False, "error": "Finder 命令失败"}
+                except Exception as e:
+                    result = {"success": False, "error": str(e)}
+            else:
+                result = {"success": False, "error": "文件不存在"}
+            
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(result).encode('utf-8'))
         
         elif self.path == '/start':
             content_length = int(self.headers['Content-Length'])
