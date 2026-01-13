@@ -720,6 +720,31 @@ def get_html_page():
             margin-bottom: 15px;
             color: #00d2ff;
         }
+        .card h2.collapsible {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            user-select: none;
+        }
+        .card h2.collapsible:hover {
+            color: #3a7bd5;
+        }
+        .card h2.collapsible::after {
+            content: '▼';
+            font-size: 0.8em;
+            transition: transform 0.3s;
+        }
+        .card h2.collapsible.collapsed::after {
+            transform: rotate(-90deg);
+        }
+        .collapsible-content {
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .collapsible-content.collapsed {
+            max-height: 0 !important;
+        }
         .category-section {
             margin-bottom: 20px;
             padding: 15px;
@@ -1110,9 +1135,11 @@ def get_html_page():
         
         <!-- 文件类型（两个模式共用） -->
         <div class="card">
-            <h2>📁 文件类型</h2>
-            <div id="fileTypes"></div>
-            <input type="text" id="customExt" placeholder="自定义扩展名（逗号分隔，如: .psd, .ai, .ts）">
+            <h2 class="collapsible collapsed" onclick="toggleCollapse(this)">📁 文件类型</h2>
+            <div class="collapsible-content collapsed" id="fileTypesContent">
+                <div id="fileTypes"></div>
+                <input type="text" id="customExt" placeholder="自定义扩展名（逗号分隔，如: .psd, .ai, .ts）">
+            </div>
         </div>
         
         <!-- ===== 查找重复模式的目录配置 ===== -->
@@ -1338,6 +1365,22 @@ def get_html_page():
         document.addEventListener('DOMContentLoaded', function() {
             initFileTypes();
         });
+        
+        // 折叠/展开面板
+        function toggleCollapse(header) {
+            header.classList.toggle('collapsed');
+            const content = header.nextElementSibling;
+            if (content.classList.contains('collapsed')) {
+                content.style.maxHeight = content.scrollHeight + 'px';
+                content.classList.remove('collapsed');
+            } else {
+                content.style.maxHeight = content.scrollHeight + 'px';
+                // 触发重排后再设置为0
+                setTimeout(() => {
+                    content.classList.add('collapsed');
+                }, 10);
+            }
+        }
         
         function toggleCategory(category) {
             const masterCheckbox = document.getElementById(`cat_${category}`);
