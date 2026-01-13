@@ -1121,24 +1121,62 @@ def get_html_page():
         }
         .loading-overlay.hidden { display: none; }
         .loading-text { color: #fff; font-size: 1.2em; }
+        
+        /* 语言选择器 */
+        .lang-selector {
+            position: fixed;
+            top: 15px;
+            right: 20px;
+            z-index: 100;
+        }
+        .lang-selector select {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 8px;
+            color: #fff;
+            padding: 8px 12px;
+            font-size: 0.9em;
+            cursor: pointer;
+            outline: none;
+        }
+        .lang-selector select:hover {
+            background: rgba(255,255,255,0.15);
+        }
+        .lang-selector select option {
+            background: #1a1a2e;
+            color: #fff;
+        }
     </style>
 </head>
 <body>
+    <!-- 语言选择器 -->
+    <div class="lang-selector">
+        <select id="langSelect" onchange="changeLanguage(this.value)">
+            <option value="zh-CN">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="la">Latina</option>
+        </select>
+    </div>
+    
     <div class="container">
-        <h1>🔍 文件整理工具</h1>
+        <h1 data-i18n="title">🔍 文件整理工具</h1>
         
         <!-- Tab 切换 -->
         <div class="tabs">
-            <div class="tab active" onclick="switchTab('duplicate')">🔍 查找重复文件</div>
-            <div class="tab" onclick="switchTab('backup')">✅ 验证备份完整性</div>
+            <div class="tab active" onclick="switchTab('duplicate')" data-i18n="tab_duplicate">🔍 查找重复文件</div>
+            <div class="tab" onclick="switchTab('backup')" data-i18n="tab_backup">✅ 验证备份完整性</div>
         </div>
         
         <!-- 文件类型（两个模式共用） -->
         <div class="card">
-            <h2 class="collapsible collapsed" onclick="toggleCollapse(this)">📁 文件类型</h2>
+            <h2 class="collapsible collapsed" onclick="toggleCollapse(this)" data-i18n="file_types">📁 文件类型</h2>
             <div class="collapsible-content collapsed" id="fileTypesContent">
                 <div id="fileTypes"></div>
-                <input type="text" id="customExt" placeholder="自定义扩展名（逗号分隔，如: .psd, .ai, .ts）">
+                <input type="text" id="customExt" data-i18n-placeholder="custom_ext_placeholder" placeholder="自定义扩展名（逗号分隔，如: .psd, .ai, .ts）">
             </div>
         </div>
         
@@ -1146,56 +1184,56 @@ def get_html_page():
         <div id="duplicateMode" class="tab-content active">
             <!-- 扫描目录 -->
             <div class="card">
-                <h2>📂 扫描目录</h2>
+                <h2 data-i18n="scan_dirs">📂 扫描目录</h2>
                 <div class="dir-picker">
                     <div class="dir-list" id="scanDirList">
-                        <div class="empty-hint">点击下方按钮添加要扫描的目录</div>
+                        <div class="empty-hint" data-i18n="scan_dirs_hint">点击下方按钮添加要扫描的目录</div>
                     </div>
-                    <button class="add-dir-btn" onclick="addDir('scan')">+ 添加目录</button>
+                    <button class="add-dir-btn" onclick="addDir('scan')" data-i18n="add_dir">+ 添加目录</button>
                 </div>
             </div>
             
             <!-- 排除目录 -->
             <div class="card">
-                <h2>🚫 排除目录（可选）</h2>
-                <p style="color:#888; font-size:0.9em; margin-bottom:10px;">这些目录及其子目录会被跳过，不参与扫描</p>
+                <h2 data-i18n="exclude_dirs">🚫 排除目录（可选）</h2>
+                <p style="color:#888; font-size:0.9em; margin-bottom:10px;" data-i18n="exclude_dirs_desc">这些目录及其子目录会被跳过，不参与扫描</p>
                 <div class="dir-picker">
                     <div class="dir-list exclude-list" id="excludeDirList">
-                        <div class="empty-hint">无排除目录</div>
+                        <div class="empty-hint" data-i18n="no_exclude_dirs">无排除目录</div>
                     </div>
-                    <button class="add-dir-btn" onclick="addDir('exclude')">+ 添加排除目录</button>
+                    <button class="add-dir-btn" onclick="addDir('exclude')" data-i18n="add_exclude_dir">+ 添加排除目录</button>
                 </div>
             </div>
             
             <!-- 保留策略 -->
             <div class="card">
-                <h2>🎯 保留策略</h2>
+                <h2 data-i18n="keep_strategy">🎯 保留策略</h2>
                 <div class="radio-group">
                     <div class="radio-item">
                         <input type="radio" name="strategy" id="oldest" value="oldest" checked>
-                        <label for="oldest">保留最早的</label>
+                        <label for="oldest" data-i18n="keep_oldest">保留最早的</label>
                     </div>
                     <div class="radio-item">
                         <input type="radio" name="strategy" id="newest" value="newest">
-                        <label for="newest">保留最新的</label>
+                        <label for="newest" data-i18n="keep_newest">保留最新的</label>
                     </div>
                     <div class="radio-item">
                         <input type="radio" name="strategy" id="shortest" value="shortest_path">
-                        <label for="shortest">保留路径最短的</label>
+                        <label for="shortest" data-i18n="keep_shortest">保留路径最短的</label>
                     </div>
                     <div class="radio-item">
                         <input type="radio" name="strategy" id="longest" value="longest_path">
-                        <label for="longest">保留路径最长的</label>
+                        <label for="longest" data-i18n="keep_longest">保留路径最长的</label>
                     </div>
                 </div>
                 
                 <div style="margin-top: 15px;">
-                    <label style="color: #888; font-size: 0.9em;">优先保留此目录下的文件（可选）：</label>
+                    <label style="color: #888; font-size: 0.9em;" data-i18n="priority_dir_label">优先保留此目录下的文件（可选）：</label>
                     <div class="priority-dir-display">
-                        <div class="path empty" id="priorityDirPath">未设置</div>
+                        <div class="path empty" id="priorityDirPath" data-i18n="not_set">未设置</div>
                         <div class="priority-dir-btns">
-                            <button class="select-btn" onclick="selectPriorityDir()">选择</button>
-                            <button class="clear-btn" onclick="clearPriorityDir()">清除</button>
+                            <button class="select-btn" onclick="selectPriorityDir()" data-i18n="select">选择</button>
+                            <button class="clear-btn" onclick="clearPriorityDir()" data-i18n="clear">清除</button>
                         </div>
                     </div>
                 </div>
@@ -1206,14 +1244,14 @@ def get_html_page():
         <div id="backupMode" class="tab-content">
             <!-- 待删除目录 -->
             <div class="card">
-                <h2>📂 待验证目录（源目录）</h2>
-                <p style="color:#888; font-size:0.9em; margin-bottom:10px;">要检查的目录，确认其中的文件是否都已备份</p>
+                <h2 data-i18n="source_dir">📂 待验证目录（源目录）</h2>
+                <p style="color:#888; font-size:0.9em; margin-bottom:10px;" data-i18n="source_dir_desc">要检查的目录，确认其中的文件是否都已备份</p>
                 <div class="dir-picker">
                     <div class="priority-dir-display">
-                        <div class="path empty" id="sourceDirPath">点击右侧按钮选择目录</div>
+                        <div class="path empty" id="sourceDirPath" data-i18n="click_to_select">点击右侧按钮选择目录</div>
                         <div class="priority-dir-btns">
-                            <button class="select-btn" onclick="selectSourceDir()">选择</button>
-                            <button class="clear-btn" onclick="clearSourceDir()">清除</button>
+                            <button class="select-btn" onclick="selectSourceDir()" data-i18n="select">选择</button>
+                            <button class="clear-btn" onclick="clearSourceDir()" data-i18n="clear">清除</button>
                         </div>
                     </div>
                 </div>
@@ -1221,32 +1259,32 @@ def get_html_page():
             
             <!-- 备份目录 -->
             <div class="card">
-                <h2>💾 备份目录（目标目录）</h2>
-                <p style="color:#888; font-size:0.9em; margin-bottom:10px;">用于验证文件是否存在的目录，可添加多个</p>
+                <h2 data-i18n="backup_dirs">💾 备份目录（目标目录）</h2>
+                <p style="color:#888; font-size:0.9em; margin-bottom:10px;" data-i18n="backup_dirs_desc">用于验证文件是否存在的目录，可添加多个</p>
                 <div class="dir-picker">
                     <div class="dir-list" id="backupDirList">
-                        <div class="empty-hint">点击下方按钮添加备份目录</div>
+                        <div class="empty-hint" data-i18n="backup_dirs_hint">点击下方按钮添加备份目录</div>
                     </div>
-                    <button class="add-dir-btn" onclick="addDir('backup')">+ 添加备份目录</button>
+                    <button class="add-dir-btn" onclick="addDir('backup')" data-i18n="add_backup_dir">+ 添加备份目录</button>
                 </div>
             </div>
         </div>
         
         <!-- 操作模式（两个模式共用） -->
         <div class="card">
-            <h2>⚙️ 操作模式</h2>
+            <h2 data-i18n="operation_mode">⚙️ 操作模式</h2>
             <div class="radio-group">
                 <div class="radio-item">
                     <input type="radio" name="mode" id="dryrun" value="dryrun" checked>
-                    <label for="dryrun" class="mode-safe">🔍 仅生成报告（Dry Run）</label>
+                    <label for="dryrun" class="mode-safe" data-i18n="mode_dryrun">🔍 仅生成报告（Dry Run）</label>
                 </div>
                 <div class="radio-item">
                     <input type="radio" name="mode" id="trash" value="trash">
-                    <label for="trash">🗑️ 移到废纸篓</label>
+                    <label for="trash" data-i18n="mode_trash">🗑️ 移到废纸篓</label>
                 </div>
                 <div class="radio-item">
                     <input type="radio" name="mode" id="delete" value="delete">
-                    <label for="delete" class="mode-warning">⚠️ 永久删除</label>
+                    <label for="delete" class="mode-warning" data-i18n="mode_delete">⚠️ 永久删除</label>
                 </div>
             </div>
         </div>
@@ -1254,13 +1292,13 @@ def get_html_page():
         <!-- 控制按钮 -->
         <div class="card">
             <div class="btn-group">
-                <button class="btn-primary" id="startBtn" onclick="startScan()">🚀 开始扫描</button>
-                <button class="btn-secondary" id="stopBtn" onclick="stopScan()" disabled>⏹️ 停止</button>
-                <button class="btn-secondary" id="exportBtn" onclick="exportReport()" disabled>💾 导出报告</button>
+                <button class="btn-primary" id="startBtn" onclick="startScan()" data-i18n="start_scan">🚀 开始扫描</button>
+                <button class="btn-secondary" id="stopBtn" onclick="stopScan()" disabled data-i18n="stop">⏹️ 停止</button>
+                <button class="btn-secondary" id="exportBtn" onclick="exportReport()" disabled data-i18n="export_report">💾 导出报告</button>
             </div>
             <div id="progress"></div>
             <div id="progressBar" style="display:none; margin-top:15px;">
-                <div class="progress-text" id="progressText">准备中...</div>
+                <div class="progress-text" id="progressText" data-i18n="preparing">准备中...</div>
                 <div class="progress-bar-container">
                     <div class="progress-bar" id="progressBarInner"></div>
                 </div>
@@ -1269,8 +1307,8 @@ def get_html_page():
         
         <!-- 日志 -->
         <div class="card">
-            <h2>📋 扫描日志</h2>
-            <div id="log">准备就绪，点击「开始扫描」</div>
+            <h2 data-i18n="scan_log">📋 扫描日志</h2>
+            <div id="log" data-i18n="ready">准备就绪，点击「开始扫描」</div>
         </div>
         
         <!-- 结果 -->
@@ -1279,16 +1317,801 @@ def get_html_page():
     
     <!-- 加载遮罩 -->
     <div class="loading-overlay hidden" id="loadingOverlay">
-        <div class="loading-text">📂 请在弹出的对话框中选择目录...</div>
+        <div class="loading-text" data-i18n="select_dir_dialog">📂 请在弹出的对话框中选择目录...</div>
     </div>
     
     <!-- 图片预览弹窗 -->
     <div class="preview-modal hidden" id="previewModal" onclick="closePreview()">
-        <span class="close-hint">点击任意处关闭</span>
+        <span class="close-hint" data-i18n="click_to_close">点击任意处关闭</span>
         <img id="previewImage" src="" alt="预览">
     </div>
 
     <script>
+        // ============ 多语言支持 ============
+        const i18n = {
+            'zh-CN': {
+                // 标题和Tab
+                title: '🔍 文件整理工具',
+                tab_duplicate: '🔍 查找重复文件',
+                tab_backup: '✅ 验证备份完整性',
+                
+                // 文件类型
+                file_types: '📁 文件类型',
+                custom_ext_placeholder: '自定义扩展名（逗号分隔，如: .psd, .ai, .ts）',
+                formats: '种格式',
+                
+                // 文件分类名
+                cat_photos: '照片',
+                cat_videos: '视频',
+                cat_audio: '音频',
+                cat_docs: '文档',
+                cat_archives: '压缩包',
+                
+                // 扫描目录
+                scan_dirs: '📂 扫描目录',
+                scan_dirs_hint: '点击下方按钮添加要扫描的目录',
+                add_dir: '+ 添加目录',
+                remove: '移除',
+                
+                // 排除目录
+                exclude_dirs: '🚫 排除目录（可选）',
+                exclude_dirs_desc: '这些目录及其子目录会被跳过，不参与扫描',
+                no_exclude_dirs: '无排除目录',
+                add_exclude_dir: '+ 添加排除目录',
+                
+                // 保留策略
+                keep_strategy: '🎯 保留策略',
+                keep_oldest: '保留最早的',
+                keep_newest: '保留最新的',
+                keep_shortest: '保留路径最短的',
+                keep_longest: '保留路径最长的',
+                priority_dir_label: '优先保留此目录下的文件（可选）：',
+                not_set: '未设置',
+                select: '选择',
+                clear: '清除',
+                
+                // 验证备份模式
+                source_dir: '📂 待验证目录（源目录）',
+                source_dir_desc: '要检查的目录，确认其中的文件是否都已备份',
+                click_to_select: '点击右侧按钮选择目录',
+                backup_dirs: '💾 备份目录（目标目录）',
+                backup_dirs_desc: '用于验证文件是否存在的目录，可添加多个',
+                backup_dirs_hint: '点击下方按钮添加备份目录',
+                add_backup_dir: '+ 添加备份目录',
+                
+                // 操作模式
+                operation_mode: '⚙️ 操作模式',
+                mode_dryrun: '🔍 仅生成报告（Dry Run）',
+                mode_trash: '🗑️ 移到废纸篓',
+                mode_delete: '⚠️ 永久删除',
+                
+                // 控制按钮
+                start_scan: '🚀 开始扫描',
+                stop: '⏹️ 停止',
+                export_report: '💾 导出报告',
+                preparing: '准备中...',
+                
+                // 日志
+                scan_log: '📋 扫描日志',
+                ready: '准备就绪，点击「开始扫描」',
+                select_dir_dialog: '📂 请在弹出的对话框中选择目录...',
+                click_to_close: '点击任意处关闭',
+                
+                // 结果页面
+                results: '📊 扫描结果',
+                verify_results: '📊 验证结果',
+                groups: '组重复',
+                files: '个文件',
+                can_release: '可释放',
+                total_source: '源文件总数',
+                backed_up: '✅ 已备份',
+                not_backed_up: '⚠️ 未备份',
+                backed_up_release: '✅ 已备份可释放',
+                not_backed_up_size: '⚠️ 未备份占用',
+                delete_all_backed: '🗑️ 删除所有 {0} 个已备份文件',
+                release: '释放',
+                group_n: '第 {0} 组',
+                n_files: '{0} 个文件',
+                size: '大小',
+                status_keep: '✅ 保留',
+                status_delete: '❌ 删除',
+                can_delete: '可删除',
+                please_keep: '请保留',
+                backed_up_can_delete: '已备份 - 可删除',
+                not_backed_check: '未备份 - 请检查',
+                backup_location: '💾 备份于',
+                delete_btn: '🗑️ 删除',
+                delete_group_btn: '🗑️ 删除本组 {0} 个标记文件',
+                deleted: '🗑️ 已删除',
+                deleted_label: '已删除',
+                prev_page: '⬅ 上一页',
+                next_page: '下一页 ➡',
+                page_info: '第 {0} / {1} 页（共 {2} 项）',
+                page_info_short: '第 {0} / {1} 页',
+                
+                // 对话框和提示
+                alert_select_type: '请至少选择一种文件类型！',
+                alert_add_scan_dir: '请至少添加一个扫描目录！',
+                alert_select_source: '请选择待验证的源目录！',
+                alert_add_backup: '请至少添加一个备份目录！',
+                confirm_delete_warning: '⚠️ 警告！\\n\\n你选择了「永久删除」模式！\\n删除的文件将无法恢复！\\n\\n确定要继续吗？',
+                confirm_trash: '你选择了「移到废纸篓」模式。\\n\\n确定要继续吗？',
+                confirm_delete_file: '确定要将此文件移到废纸篓吗？\\n\\n',
+                confirm_delete_group: '确定要将本组 {0} 个文件移到废纸篓吗？',
+                confirm_delete_all_backed: '确定要将所有 {0} 个已备份文件移到废纸篓吗？\\n\\n这些文件都已在备份目录中找到相同内容。',
+                deleting: '⏳ 删除中...',
+                deleting_progress: '⏳ 删除中... {0}/{1}',
+                deleted_n_files: '✅ 已删除 {0}/{1} 个文件',
+                deleted_all: '✅ 已删除全部 {0} 个文件',
+                deleted_with_fail: '✅ 已删除 {0} 个，{1} 个失败',
+                delete_failed: '删除失败: ',
+                no_backed_files: '没有可删除的已备份文件',
+                starting: '正在启动...',
+                start_failed: '启动失败: '
+            },
+            
+            'zh-TW': {
+                title: '🔍 檔案整理工具',
+                tab_duplicate: '🔍 尋找重複檔案',
+                tab_backup: '✅ 驗證備份完整性',
+                file_types: '📁 檔案類型',
+                custom_ext_placeholder: '自訂副檔名（逗號分隔，如: .psd, .ai, .ts）',
+                formats: '種格式',
+                cat_photos: '照片',
+                cat_videos: '影片',
+                cat_audio: '音訊',
+                cat_docs: '文件',
+                cat_archives: '壓縮檔',
+                scan_dirs: '📂 掃描目錄',
+                scan_dirs_hint: '點擊下方按鈕添加要掃描的目錄',
+                add_dir: '+ 添加目錄',
+                remove: '移除',
+                exclude_dirs: '🚫 排除目錄（可選）',
+                exclude_dirs_desc: '這些目錄及其子目錄會被跳過，不參與掃描',
+                no_exclude_dirs: '無排除目錄',
+                add_exclude_dir: '+ 添加排除目錄',
+                keep_strategy: '🎯 保留策略',
+                keep_oldest: '保留最早的',
+                keep_newest: '保留最新的',
+                keep_shortest: '保留路徑最短的',
+                keep_longest: '保留路徑最長的',
+                priority_dir_label: '優先保留此目錄下的檔案（可選）：',
+                not_set: '未設定',
+                select: '選擇',
+                clear: '清除',
+                source_dir: '📂 待驗證目錄（來源目錄）',
+                source_dir_desc: '要檢查的目錄，確認其中的檔案是否都已備份',
+                click_to_select: '點擊右側按鈕選擇目錄',
+                backup_dirs: '💾 備份目錄（目標目錄）',
+                backup_dirs_desc: '用於驗證檔案是否存在的目錄，可添加多個',
+                backup_dirs_hint: '點擊下方按鈕添加備份目錄',
+                add_backup_dir: '+ 添加備份目錄',
+                operation_mode: '⚙️ 操作模式',
+                mode_dryrun: '🔍 僅生成報告（Dry Run）',
+                mode_trash: '🗑️ 移到垃圾桶',
+                mode_delete: '⚠️ 永久刪除',
+                start_scan: '🚀 開始掃描',
+                stop: '⏹️ 停止',
+                export_report: '💾 匯出報告',
+                preparing: '準備中...',
+                scan_log: '📋 掃描日誌',
+                ready: '準備就緒，點擊「開始掃描」',
+                select_dir_dialog: '📂 請在彈出的對話框中選擇目錄...',
+                click_to_close: '點擊任意處關閉',
+                results: '📊 掃描結果',
+                verify_results: '📊 驗證結果',
+                groups: '組重複',
+                files: '個檔案',
+                can_release: '可釋放',
+                total_source: '來源檔案總數',
+                backed_up: '✅ 已備份',
+                not_backed_up: '⚠️ 未備份',
+                backed_up_release: '✅ 已備份可釋放',
+                not_backed_up_size: '⚠️ 未備份佔用',
+                delete_all_backed: '🗑️ 刪除所有 {0} 個已備份檔案',
+                release: '釋放',
+                group_n: '第 {0} 組',
+                n_files: '{0} 個檔案',
+                size: '大小',
+                status_keep: '✅ 保留',
+                status_delete: '❌ 刪除',
+                can_delete: '可刪除',
+                please_keep: '請保留',
+                backed_up_can_delete: '已備份 - 可刪除',
+                not_backed_check: '未備份 - 請檢查',
+                backup_location: '💾 備份於',
+                delete_btn: '🗑️ 刪除',
+                delete_group_btn: '🗑️ 刪除本組 {0} 個標記檔案',
+                deleted: '🗑️ 已刪除',
+                deleted_label: '已刪除',
+                prev_page: '⬅ 上一頁',
+                next_page: '下一頁 ➡',
+                page_info: '第 {0} / {1} 頁（共 {2} 項）',
+                page_info_short: '第 {0} / {1} 頁',
+                alert_select_type: '請至少選擇一種檔案類型！',
+                alert_add_scan_dir: '請至少添加一個掃描目錄！',
+                alert_select_source: '請選擇待驗證的來源目錄！',
+                alert_add_backup: '請至少添加一個備份目錄！',
+                confirm_delete_warning: '⚠️ 警告！\\n\\n你選擇了「永久刪除」模式！\\n刪除的檔案將無法恢復！\\n\\n確定要繼續嗎？',
+                confirm_trash: '你選擇了「移到垃圾桶」模式。\\n\\n確定要繼續嗎？',
+                confirm_delete_file: '確定要將此檔案移到垃圾桶嗎？\\n\\n',
+                confirm_delete_group: '確定要將本組 {0} 個檔案移到垃圾桶嗎？',
+                confirm_delete_all_backed: '確定要將所有 {0} 個已備份檔案移到垃圾桶嗎？\\n\\n這些檔案都已在備份目錄中找到相同內容。',
+                deleting: '⏳ 刪除中...',
+                deleting_progress: '⏳ 刪除中... {0}/{1}',
+                deleted_n_files: '✅ 已刪除 {0}/{1} 個檔案',
+                deleted_all: '✅ 已刪除全部 {0} 個檔案',
+                deleted_with_fail: '✅ 已刪除 {0} 個，{1} 個失敗',
+                delete_failed: '刪除失敗: ',
+                no_backed_files: '沒有可刪除的已備份檔案',
+                starting: '正在啟動...',
+                start_failed: '啟動失敗: '
+            },
+            
+            'en': {
+                title: '🔍 File Organizer',
+                tab_duplicate: '🔍 Find Duplicates',
+                tab_backup: '✅ Verify Backup',
+                file_types: '📁 File Types',
+                custom_ext_placeholder: 'Custom extensions (comma separated, e.g.: .psd, .ai, .ts)',
+                formats: 'formats',
+                cat_photos: 'Photos',
+                cat_videos: 'Videos',
+                cat_audio: 'Audio',
+                cat_docs: 'Documents',
+                cat_archives: 'Archives',
+                scan_dirs: '📂 Scan Directories',
+                scan_dirs_hint: 'Click the button below to add directories to scan',
+                add_dir: '+ Add Directory',
+                remove: 'Remove',
+                exclude_dirs: '🚫 Exclude Directories (Optional)',
+                exclude_dirs_desc: 'These directories and subdirectories will be skipped',
+                no_exclude_dirs: 'No excluded directories',
+                add_exclude_dir: '+ Add Exclusion',
+                keep_strategy: '🎯 Keep Strategy',
+                keep_oldest: 'Keep oldest',
+                keep_newest: 'Keep newest',
+                keep_shortest: 'Keep shortest path',
+                keep_longest: 'Keep longest path',
+                priority_dir_label: 'Prioritize files in this directory (optional):',
+                not_set: 'Not set',
+                select: 'Select',
+                clear: 'Clear',
+                source_dir: '📂 Source Directory',
+                source_dir_desc: 'Directory to verify if all files are backed up',
+                click_to_select: 'Click button to select directory',
+                backup_dirs: '💾 Backup Directories',
+                backup_dirs_desc: 'Directories to check for existing files',
+                backup_dirs_hint: 'Click the button below to add backup directories',
+                add_backup_dir: '+ Add Backup Dir',
+                operation_mode: '⚙️ Operation Mode',
+                mode_dryrun: '🔍 Report Only (Dry Run)',
+                mode_trash: '🗑️ Move to Trash',
+                mode_delete: '⚠️ Permanently Delete',
+                start_scan: '🚀 Start Scan',
+                stop: '⏹️ Stop',
+                export_report: '💾 Export Report',
+                preparing: 'Preparing...',
+                scan_log: '📋 Scan Log',
+                ready: 'Ready. Click "Start Scan" to begin.',
+                select_dir_dialog: '📂 Please select a directory in the dialog...',
+                click_to_close: 'Click anywhere to close',
+                results: '📊 Scan Results',
+                verify_results: '📊 Verification Results',
+                groups: 'duplicate groups',
+                files: 'files',
+                can_release: 'can be freed',
+                total_source: 'Total source files',
+                backed_up: '✅ Backed up',
+                not_backed_up: '⚠️ Not backed up',
+                backed_up_release: '✅ Backed up (freeable)',
+                not_backed_up_size: '⚠️ Not backed up (used)',
+                delete_all_backed: '🗑️ Delete all {0} backed up files',
+                release: 'Free',
+                group_n: 'Group {0}',
+                n_files: '{0} files',
+                size: 'Size',
+                status_keep: '✅ Keep',
+                status_delete: '❌ Delete',
+                can_delete: 'Can delete',
+                please_keep: 'Keep',
+                backed_up_can_delete: 'Backed up - Safe to delete',
+                not_backed_check: 'Not backed up - Please verify',
+                backup_location: '💾 Backed up at',
+                delete_btn: '🗑️ Delete',
+                delete_group_btn: '🗑️ Delete {0} marked files',
+                deleted: '🗑️ Deleted',
+                deleted_label: 'Deleted',
+                prev_page: '⬅ Previous',
+                next_page: 'Next ➡',
+                page_info: 'Page {0} / {1} ({2} items)',
+                page_info_short: 'Page {0} / {1}',
+                alert_select_type: 'Please select at least one file type!',
+                alert_add_scan_dir: 'Please add at least one scan directory!',
+                alert_select_source: 'Please select a source directory!',
+                alert_add_backup: 'Please add at least one backup directory!',
+                confirm_delete_warning: '⚠️ Warning!\\n\\nYou selected "Permanently Delete" mode!\\nDeleted files cannot be recovered!\\n\\nAre you sure you want to continue?',
+                confirm_trash: 'You selected "Move to Trash" mode.\\n\\nAre you sure you want to continue?',
+                confirm_delete_file: 'Are you sure you want to move this file to trash?\\n\\n',
+                confirm_delete_group: 'Are you sure you want to move {0} files to trash?',
+                confirm_delete_all_backed: 'Are you sure you want to move all {0} backed up files to trash?\\n\\nThese files have been verified to exist in backup directories.',
+                deleting: '⏳ Deleting...',
+                deleting_progress: '⏳ Deleting... {0}/{1}',
+                deleted_n_files: '✅ Deleted {0}/{1} files',
+                deleted_all: '✅ Deleted all {0} files',
+                deleted_with_fail: '✅ Deleted {0}, {1} failed',
+                delete_failed: 'Delete failed: ',
+                no_backed_files: 'No backed up files to delete',
+                starting: 'Starting...',
+                start_failed: 'Failed to start: '
+            },
+            
+            'ja': {
+                title: '🔍 ファイル整理ツール',
+                tab_duplicate: '🔍 重複ファイル検索',
+                tab_backup: '✅ バックアップ検証',
+                file_types: '📁 ファイルタイプ',
+                custom_ext_placeholder: 'カスタム拡張子（カンマ区切り、例: .psd, .ai, .ts）',
+                formats: '種類',
+                cat_photos: '写真',
+                cat_videos: '動画',
+                cat_audio: 'オーディオ',
+                cat_docs: 'ドキュメント',
+                cat_archives: 'アーカイブ',
+                scan_dirs: '📂 スキャンディレクトリ',
+                scan_dirs_hint: '下のボタンをクリックしてスキャンするディレクトリを追加',
+                add_dir: '+ ディレクトリ追加',
+                remove: '削除',
+                exclude_dirs: '🚫 除外ディレクトリ（任意）',
+                exclude_dirs_desc: 'これらのディレクトリとサブディレクトリはスキップされます',
+                no_exclude_dirs: '除外ディレクトリなし',
+                add_exclude_dir: '+ 除外追加',
+                keep_strategy: '🎯 保持戦略',
+                keep_oldest: '最も古いものを保持',
+                keep_newest: '最も新しいものを保持',
+                keep_shortest: '最短パスを保持',
+                keep_longest: '最長パスを保持',
+                priority_dir_label: 'このディレクトリのファイルを優先（任意）：',
+                not_set: '未設定',
+                select: '選択',
+                clear: 'クリア',
+                source_dir: '📂 ソースディレクトリ',
+                source_dir_desc: 'バックアップ済みか確認するディレクトリ',
+                click_to_select: 'ボタンをクリックしてディレクトリを選択',
+                backup_dirs: '💾 バックアップディレクトリ',
+                backup_dirs_desc: 'ファイルの存在を確認するディレクトリ',
+                backup_dirs_hint: '下のボタンをクリックしてバックアップディレクトリを追加',
+                add_backup_dir: '+ バックアップ追加',
+                operation_mode: '⚙️ 操作モード',
+                mode_dryrun: '🔍 レポートのみ（Dry Run）',
+                mode_trash: '🗑️ ゴミ箱に移動',
+                mode_delete: '⚠️ 完全に削除',
+                start_scan: '🚀 スキャン開始',
+                stop: '⏹️ 停止',
+                export_report: '💾 レポート出力',
+                preparing: '準備中...',
+                scan_log: '📋 スキャンログ',
+                ready: '準備完了。「スキャン開始」をクリック。',
+                select_dir_dialog: '📂 ダイアログでディレクトリを選択してください...',
+                click_to_close: 'クリックして閉じる',
+                results: '📊 スキャン結果',
+                verify_results: '📊 検証結果',
+                groups: '重複グループ',
+                files: 'ファイル',
+                can_release: '解放可能',
+                total_source: 'ソースファイル合計',
+                backed_up: '✅ バックアップ済み',
+                not_backed_up: '⚠️ 未バックアップ',
+                backed_up_release: '✅ バックアップ済み（解放可能）',
+                not_backed_up_size: '⚠️ 未バックアップ（使用中）',
+                delete_all_backed: '🗑️ バックアップ済み {0} ファイルをすべて削除',
+                release: '解放',
+                group_n: 'グループ {0}',
+                n_files: '{0} ファイル',
+                size: 'サイズ',
+                status_keep: '✅ 保持',
+                status_delete: '❌ 削除',
+                can_delete: '削除可',
+                please_keep: '保持',
+                backed_up_can_delete: 'バックアップ済み - 削除可能',
+                not_backed_check: '未バックアップ - 要確認',
+                backup_location: '💾 バックアップ先',
+                delete_btn: '🗑️ 削除',
+                delete_group_btn: '🗑️ {0} ファイルを削除',
+                deleted: '🗑️ 削除済み',
+                deleted_label: '削除済み',
+                prev_page: '⬅ 前へ',
+                next_page: '次へ ➡',
+                page_info: '{0} / {1} ページ（{2} 件）',
+                page_info_short: '{0} / {1} ページ',
+                alert_select_type: 'ファイルタイプを少なくとも1つ選択してください！',
+                alert_add_scan_dir: 'スキャンディレクトリを少なくとも1つ追加してください！',
+                alert_select_source: 'ソースディレクトリを選択してください！',
+                alert_add_backup: 'バックアップディレクトリを少なくとも1つ追加してください！',
+                confirm_delete_warning: '⚠️ 警告！\\n\\n「完全に削除」モードを選択しました！\\n削除されたファイルは復元できません！\\n\\n続行しますか？',
+                confirm_trash: '「ゴミ箱に移動」モードを選択しました。\\n\\n続行しますか？',
+                confirm_delete_file: 'このファイルをゴミ箱に移動しますか？\\n\\n',
+                confirm_delete_group: '{0} ファイルをゴミ箱に移動しますか？',
+                confirm_delete_all_backed: 'バックアップ済みの {0} ファイルをすべてゴミ箱に移動しますか？\\n\\nこれらのファイルはバックアップディレクトリに存在することが確認されています。',
+                deleting: '⏳ 削除中...',
+                deleting_progress: '⏳ 削除中... {0}/{1}',
+                deleted_n_files: '✅ {0}/{1} ファイル削除済み',
+                deleted_all: '✅ {0} ファイルすべて削除済み',
+                deleted_with_fail: '✅ {0} 削除、{1} 失敗',
+                delete_failed: '削除失敗: ',
+                no_backed_files: '削除可能なバックアップ済みファイルがありません',
+                starting: '開始中...',
+                start_failed: '開始失敗: '
+            },
+            
+            'es': {
+                title: '🔍 Organizador de Archivos',
+                tab_duplicate: '🔍 Buscar Duplicados',
+                tab_backup: '✅ Verificar Respaldo',
+                file_types: '📁 Tipos de Archivo',
+                custom_ext_placeholder: 'Extensiones personalizadas (separadas por coma, ej: .psd, .ai, .ts)',
+                formats: 'formatos',
+                cat_photos: 'Fotos',
+                cat_videos: 'Videos',
+                cat_audio: 'Audio',
+                cat_docs: 'Documentos',
+                cat_archives: 'Archivos',
+                scan_dirs: '📂 Directorios a Escanear',
+                scan_dirs_hint: 'Haga clic en el botón para agregar directorios',
+                add_dir: '+ Agregar Directorio',
+                remove: 'Eliminar',
+                exclude_dirs: '🚫 Excluir Directorios (Opcional)',
+                exclude_dirs_desc: 'Estos directorios y subdirectorios serán omitidos',
+                no_exclude_dirs: 'Sin directorios excluidos',
+                add_exclude_dir: '+ Agregar Exclusión',
+                keep_strategy: '🎯 Estrategia de Retención',
+                keep_oldest: 'Mantener el más antiguo',
+                keep_newest: 'Mantener el más reciente',
+                keep_shortest: 'Mantener ruta más corta',
+                keep_longest: 'Mantener ruta más larga',
+                priority_dir_label: 'Priorizar archivos en este directorio (opcional):',
+                not_set: 'No establecido',
+                select: 'Seleccionar',
+                clear: 'Limpiar',
+                source_dir: '📂 Directorio de Origen',
+                source_dir_desc: 'Directorio a verificar si está respaldado',
+                click_to_select: 'Haga clic para seleccionar directorio',
+                backup_dirs: '💾 Directorios de Respaldo',
+                backup_dirs_desc: 'Directorios donde verificar archivos existentes',
+                backup_dirs_hint: 'Haga clic para agregar directorios de respaldo',
+                add_backup_dir: '+ Agregar Respaldo',
+                operation_mode: '⚙️ Modo de Operación',
+                mode_dryrun: '🔍 Solo Reporte (Dry Run)',
+                mode_trash: '🗑️ Mover a Papelera',
+                mode_delete: '⚠️ Eliminar Permanentemente',
+                start_scan: '🚀 Iniciar Escaneo',
+                stop: '⏹️ Detener',
+                export_report: '💾 Exportar Reporte',
+                preparing: 'Preparando...',
+                scan_log: '📋 Registro de Escaneo',
+                ready: 'Listo. Haga clic en "Iniciar Escaneo".',
+                select_dir_dialog: '📂 Seleccione un directorio en el diálogo...',
+                click_to_close: 'Clic en cualquier lugar para cerrar',
+                results: '📊 Resultados del Escaneo',
+                verify_results: '📊 Resultados de Verificación',
+                groups: 'grupos duplicados',
+                files: 'archivos',
+                can_release: 'liberables',
+                total_source: 'Total archivos origen',
+                backed_up: '✅ Respaldados',
+                not_backed_up: '⚠️ Sin respaldar',
+                backed_up_release: '✅ Respaldados (liberables)',
+                not_backed_up_size: '⚠️ Sin respaldar (usado)',
+                delete_all_backed: '🗑️ Eliminar {0} archivos respaldados',
+                release: 'Liberar',
+                group_n: 'Grupo {0}',
+                n_files: '{0} archivos',
+                size: 'Tamaño',
+                status_keep: '✅ Mantener',
+                status_delete: '❌ Eliminar',
+                can_delete: 'Eliminable',
+                please_keep: 'Mantener',
+                backed_up_can_delete: 'Respaldado - Seguro eliminar',
+                not_backed_check: 'Sin respaldar - Verificar',
+                backup_location: '💾 Respaldado en',
+                delete_btn: '🗑️ Eliminar',
+                delete_group_btn: '🗑️ Eliminar {0} archivos marcados',
+                deleted: '🗑️ Eliminado',
+                deleted_label: 'Eliminado',
+                prev_page: '⬅ Anterior',
+                next_page: 'Siguiente ➡',
+                page_info: 'Página {0} / {1} ({2} elementos)',
+                page_info_short: 'Página {0} / {1}',
+                alert_select_type: '¡Seleccione al menos un tipo de archivo!',
+                alert_add_scan_dir: '¡Agregue al menos un directorio para escanear!',
+                alert_select_source: '¡Seleccione un directorio de origen!',
+                alert_add_backup: '¡Agregue al menos un directorio de respaldo!',
+                confirm_delete_warning: '⚠️ ¡Advertencia!\\n\\n¡Seleccionó el modo "Eliminar Permanentemente"!\\n¡Los archivos eliminados no se pueden recuperar!\\n\\n¿Está seguro de continuar?',
+                confirm_trash: 'Seleccionó el modo "Mover a Papelera".\\n\\n¿Está seguro de continuar?',
+                confirm_delete_file: '¿Está seguro de mover este archivo a la papelera?\\n\\n',
+                confirm_delete_group: '¿Está seguro de mover {0} archivos a la papelera?',
+                confirm_delete_all_backed: '¿Está seguro de mover {0} archivos respaldados a la papelera?\\n\\nEstos archivos existen en los directorios de respaldo.',
+                deleting: '⏳ Eliminando...',
+                deleting_progress: '⏳ Eliminando... {0}/{1}',
+                deleted_n_files: '✅ Eliminados {0}/{1} archivos',
+                deleted_all: '✅ Eliminados todos los {0} archivos',
+                deleted_with_fail: '✅ Eliminados {0}, {1} fallidos',
+                delete_failed: 'Error al eliminar: ',
+                no_backed_files: 'No hay archivos respaldados para eliminar',
+                starting: 'Iniciando...',
+                start_failed: 'Error al iniciar: '
+            },
+            
+            'fr': {
+                title: '🔍 Organisateur de Fichiers',
+                tab_duplicate: '🔍 Chercher les Doublons',
+                tab_backup: '✅ Vérifier la Sauvegarde',
+                file_types: '📁 Types de Fichiers',
+                custom_ext_placeholder: 'Extensions personnalisées (séparées par virgule, ex: .psd, .ai, .ts)',
+                formats: 'formats',
+                cat_photos: 'Photos',
+                cat_videos: 'Vidéos',
+                cat_audio: 'Audio',
+                cat_docs: 'Documents',
+                cat_archives: 'Archives',
+                scan_dirs: '📂 Répertoires à Analyser',
+                scan_dirs_hint: 'Cliquez sur le bouton pour ajouter des répertoires',
+                add_dir: '+ Ajouter Répertoire',
+                remove: 'Supprimer',
+                exclude_dirs: '🚫 Exclure Répertoires (Optionnel)',
+                exclude_dirs_desc: 'Ces répertoires et sous-répertoires seront ignorés',
+                no_exclude_dirs: 'Aucun répertoire exclu',
+                add_exclude_dir: '+ Ajouter Exclusion',
+                keep_strategy: '🎯 Stratégie de Conservation',
+                keep_oldest: 'Garder le plus ancien',
+                keep_newest: 'Garder le plus récent',
+                keep_shortest: 'Garder le chemin le plus court',
+                keep_longest: 'Garder le chemin le plus long',
+                priority_dir_label: 'Prioriser les fichiers dans ce répertoire (optionnel):',
+                not_set: 'Non défini',
+                select: 'Sélectionner',
+                clear: 'Effacer',
+                source_dir: '📂 Répertoire Source',
+                source_dir_desc: 'Répertoire à vérifier pour la sauvegarde',
+                click_to_select: 'Cliquez pour sélectionner un répertoire',
+                backup_dirs: '💾 Répertoires de Sauvegarde',
+                backup_dirs_desc: 'Répertoires où vérifier les fichiers existants',
+                backup_dirs_hint: 'Cliquez pour ajouter des répertoires de sauvegarde',
+                add_backup_dir: '+ Ajouter Sauvegarde',
+                operation_mode: '⚙️ Mode de Fonctionnement',
+                mode_dryrun: '🔍 Rapport Seulement (Dry Run)',
+                mode_trash: '🗑️ Déplacer vers Corbeille',
+                mode_delete: '⚠️ Supprimer Définitivement',
+                start_scan: '🚀 Démarrer l\\'Analyse',
+                stop: '⏹️ Arrêter',
+                export_report: '💾 Exporter Rapport',
+                preparing: 'Préparation...',
+                scan_log: '📋 Journal d\\'Analyse',
+                ready: 'Prêt. Cliquez sur "Démarrer l\\'Analyse".',
+                select_dir_dialog: '📂 Veuillez sélectionner un répertoire dans la boîte de dialogue...',
+                click_to_close: 'Cliquez n\\'importe où pour fermer',
+                results: '📊 Résultats de l\\'Analyse',
+                verify_results: '📊 Résultats de Vérification',
+                groups: 'groupes en double',
+                files: 'fichiers',
+                can_release: 'libérables',
+                total_source: 'Total fichiers source',
+                backed_up: '✅ Sauvegardés',
+                not_backed_up: '⚠️ Non sauvegardés',
+                backed_up_release: '✅ Sauvegardés (libérables)',
+                not_backed_up_size: '⚠️ Non sauvegardés (utilisés)',
+                delete_all_backed: '🗑️ Supprimer {0} fichiers sauvegardés',
+                release: 'Libérer',
+                group_n: 'Groupe {0}',
+                n_files: '{0} fichiers',
+                size: 'Taille',
+                status_keep: '✅ Garder',
+                status_delete: '❌ Supprimer',
+                can_delete: 'Supprimable',
+                please_keep: 'Garder',
+                backed_up_can_delete: 'Sauvegardé - Suppression sûre',
+                not_backed_check: 'Non sauvegardé - À vérifier',
+                backup_location: '💾 Sauvegardé dans',
+                delete_btn: '🗑️ Supprimer',
+                delete_group_btn: '🗑️ Supprimer {0} fichiers marqués',
+                deleted: '🗑️ Supprimé',
+                deleted_label: 'Supprimé',
+                prev_page: '⬅ Précédent',
+                next_page: 'Suivant ➡',
+                page_info: 'Page {0} / {1} ({2} éléments)',
+                page_info_short: 'Page {0} / {1}',
+                alert_select_type: 'Veuillez sélectionner au moins un type de fichier!',
+                alert_add_scan_dir: 'Veuillez ajouter au moins un répertoire à analyser!',
+                alert_select_source: 'Veuillez sélectionner un répertoire source!',
+                alert_add_backup: 'Veuillez ajouter au moins un répertoire de sauvegarde!',
+                confirm_delete_warning: '⚠️ Attention!\\n\\nVous avez sélectionné le mode "Supprimer Définitivement"!\\nLes fichiers supprimés ne peuvent pas être récupérés!\\n\\nÊtes-vous sûr de vouloir continuer?',
+                confirm_trash: 'Vous avez sélectionné le mode "Déplacer vers Corbeille".\\n\\nÊtes-vous sûr de vouloir continuer?',
+                confirm_delete_file: 'Êtes-vous sûr de vouloir déplacer ce fichier vers la corbeille?\\n\\n',
+                confirm_delete_group: 'Êtes-vous sûr de vouloir déplacer {0} fichiers vers la corbeille?',
+                confirm_delete_all_backed: 'Êtes-vous sûr de vouloir déplacer {0} fichiers sauvegardés vers la corbeille?\\n\\nCes fichiers existent dans les répertoires de sauvegarde.',
+                deleting: '⏳ Suppression...',
+                deleting_progress: '⏳ Suppression... {0}/{1}',
+                deleted_n_files: '✅ {0}/{1} fichiers supprimés',
+                deleted_all: '✅ Tous les {0} fichiers supprimés',
+                deleted_with_fail: '✅ {0} supprimés, {1} échoués',
+                delete_failed: 'Échec de suppression: ',
+                no_backed_files: 'Aucun fichier sauvegardé à supprimer',
+                starting: 'Démarrage...',
+                start_failed: 'Échec du démarrage: '
+            },
+            
+            'la': {
+                title: '🔍 Ordinator Fasciculorum',
+                tab_duplicate: '🔍 Quaerere Duplicata',
+                tab_backup: '✅ Verificare Servata',
+                file_types: '📁 Genera Fasciculorum',
+                custom_ext_placeholder: 'Extensiones propriae (virgula separatae, ex: .psd, .ai, .ts)',
+                formats: 'genera',
+                cat_photos: 'Imagines',
+                cat_videos: 'Videa',
+                cat_audio: 'Audio',
+                cat_docs: 'Documenta',
+                cat_archives: 'Archiva',
+                scan_dirs: '📂 Directoria Scrutanda',
+                scan_dirs_hint: 'Preme bullam ad directoria addenda',
+                add_dir: '+ Adde Directorium',
+                remove: 'Remove',
+                exclude_dirs: '🚫 Exclude Directoria (Optio)',
+                exclude_dirs_desc: 'Haec directoria et subdirectoria praeteribuntur',
+                no_exclude_dirs: 'Nulla directoria exclusa',
+                add_exclude_dir: '+ Adde Exclusionem',
+                keep_strategy: '🎯 Consilium Servandi',
+                keep_oldest: 'Serva antiquissimum',
+                keep_newest: 'Serva recentissimum',
+                keep_shortest: 'Serva viam brevissimam',
+                keep_longest: 'Serva viam longissimam',
+                priority_dir_label: 'Praepone fasciculos in hoc directorio (optio):',
+                not_set: 'Non statutum',
+                select: 'Elige',
+                clear: 'Purga',
+                source_dir: '📂 Directorium Fontis',
+                source_dir_desc: 'Directorium verificandum si servatum est',
+                click_to_select: 'Preme ad eligendum directorium',
+                backup_dirs: '💾 Directoria Servata',
+                backup_dirs_desc: 'Directoria ubi fasciculi verificantur',
+                backup_dirs_hint: 'Preme ad directoria servata addenda',
+                add_backup_dir: '+ Adde Servatum',
+                operation_mode: '⚙️ Modus Operandi',
+                mode_dryrun: '🔍 Relatio Solum (Dry Run)',
+                mode_trash: '🗑️ Move ad Quisquilias',
+                mode_delete: '⚠️ Dele Perpetuo',
+                start_scan: '🚀 Incipe Scrutinium',
+                stop: '⏹️ Siste',
+                export_report: '💾 Exporta Relationem',
+                preparing: 'Parans...',
+                scan_log: '📋 Acta Scrutinii',
+                ready: 'Paratum. Preme "Incipe Scrutinium".',
+                select_dir_dialog: '📂 Quaeso elige directorium in dialogo...',
+                click_to_close: 'Preme ubicumque ad claudendum',
+                results: '📊 Eventus Scrutinii',
+                verify_results: '📊 Eventus Verificationis',
+                groups: 'greges duplicati',
+                files: 'fasciculi',
+                can_release: 'liberabiles',
+                total_source: 'Summa fasciculorum fontis',
+                backed_up: '✅ Servati',
+                not_backed_up: '⚠️ Non servati',
+                backed_up_release: '✅ Servati (liberabiles)',
+                not_backed_up_size: '⚠️ Non servati (in usu)',
+                delete_all_backed: '🗑️ Dele omnes {0} fasciculos servatos',
+                release: 'Libera',
+                group_n: 'Grex {0}',
+                n_files: '{0} fasciculi',
+                size: 'Magnitudo',
+                status_keep: '✅ Serva',
+                status_delete: '❌ Dele',
+                can_delete: 'Delebilis',
+                please_keep: 'Serva',
+                backed_up_can_delete: 'Servatum - Tutum delere',
+                not_backed_check: 'Non servatum - Verifica',
+                backup_location: '💾 Servatum in',
+                delete_btn: '🗑️ Dele',
+                delete_group_btn: '🗑️ Dele {0} fasciculos notatos',
+                deleted: '🗑️ Deletum',
+                deleted_label: 'Deletum',
+                prev_page: '⬅ Prior',
+                next_page: 'Proximus ➡',
+                page_info: 'Pagina {0} / {1} ({2} res)',
+                page_info_short: 'Pagina {0} / {1}',
+                alert_select_type: 'Quaeso elige saltem unum genus fasciculi!',
+                alert_add_scan_dir: 'Quaeso adde saltem unum directorium scrutandum!',
+                alert_select_source: 'Quaeso elige directorium fontis!',
+                alert_add_backup: 'Quaeso adde saltem unum directorium servatum!',
+                confirm_delete_warning: '⚠️ Monitum!\\n\\nElegisti modum "Dele Perpetuo"!\\nFasciculi deleti recuperari non possunt!\\n\\nCertusne es te procedere velle?',
+                confirm_trash: 'Elegisti modum "Move ad Quisquilias".\\n\\nCertusne es te procedere velle?',
+                confirm_delete_file: 'Certusne es te hunc fasciculum ad quisquilias movere velle?\\n\\n',
+                confirm_delete_group: 'Certusne es te {0} fasciculos ad quisquilias movere velle?',
+                confirm_delete_all_backed: 'Certusne es te omnes {0} fasciculos servatos ad quisquilias movere velle?\\n\\nHi fasciculi in directoriis servatis exsistunt.',
+                deleting: '⏳ Delens...',
+                deleting_progress: '⏳ Delens... {0}/{1}',
+                deleted_n_files: '✅ {0}/{1} fasciculi deleti',
+                deleted_all: '✅ Omnes {0} fasciculi deleti',
+                deleted_with_fail: '✅ {0} deleti, {1} defecerunt',
+                delete_failed: 'Deletio defecit: ',
+                no_backed_files: 'Nulli fasciculi servati delendi',
+                starting: 'Incipiens...',
+                start_failed: 'Inceptio defecit: '
+            }
+        };
+        
+        // 当前语言
+        let currentLang = 'zh-CN';
+        
+        // 语言到分类名的映射
+        const categoryNames = {
+            'zh-CN': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'},
+            'zh-TW': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'},
+            'en': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'},
+            'ja': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'},
+            'es': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'},
+            'fr': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'},
+            'la': {'照片': 'cat_photos', '视频': 'cat_videos', '音频': 'cat_audio', '文档': 'cat_docs', '压缩包': 'cat_archives'}
+        };
+        
+        // 获取翻译文本
+        function t(key, ...args) {
+            let text = i18n[currentLang][key] || i18n['en'][key] || key;
+            // 替换占位符 {0}, {1}, ...
+            args.forEach((arg, i) => {
+                text = text.replace(new RegExp('\\\\{' + i + '\\\\}', 'g'), arg);
+            });
+            return text;
+        }
+        
+        // 应用翻译到页面
+        function applyTranslations() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (i18n[currentLang][key]) {
+                    el.textContent = i18n[currentLang][key];
+                }
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (i18n[currentLang][key]) {
+                    el.placeholder = i18n[currentLang][key];
+                }
+            });
+            // 重新渲染文件类型（因为分类名需要翻译）
+            initFileTypes();
+            // 重新渲染目录列表
+            renderScanDirs();
+            renderExcludeDirs();
+            renderBackupDirs();
+        }
+        
+        // 切换语言
+        function changeLanguage(lang) {
+            currentLang = lang;
+            localStorage.setItem('preferredLang', lang);
+            applyTranslations();
+        }
+        
+        // 检测系统语言
+        function detectLanguage() {
+            const saved = localStorage.getItem('preferredLang');
+            if (saved && i18n[saved]) {
+                return saved;
+            }
+            const browserLang = navigator.language || navigator.userLanguage;
+            if (i18n[browserLang]) {
+                return browserLang;
+            }
+            // 尝试匹配语言前缀
+            const prefix = browserLang.split('-')[0];
+            for (const lang in i18n) {
+                if (lang.startsWith(prefix)) {
+                    return lang;
+                }
+            }
+            return 'en';
+        }
+        
         const fileCategories = ''' + file_categories_json + ''';
         const defaultCheckedCategories = ['照片', '视频'];
         
@@ -1326,18 +2149,24 @@ def get_html_page():
             const fileTypesDiv = document.getElementById('fileTypes');
             if (!fileTypesDiv) return;
             
+            fileTypesDiv.innerHTML = ''; // 清空以支持重新渲染
+            
             for (const [category, extensions] of Object.entries(fileCategories)) {
                 const section = document.createElement('div');
                 section.className = 'category-section';
                 const isDefaultChecked = defaultCheckedCategories.includes(category);
+                
+                // 获取翻译后的分类名
+                const catKey = categoryNames[currentLang][category] || category;
+                const translatedCat = t(catKey) || category;
                 
                 section.innerHTML = `
                     <div class="category-header">
                         <input type="checkbox" id="cat_${category}" 
                                onchange="toggleCategory('${category}')"
                                ${isDefaultChecked ? 'checked' : ''}>
-                        <label for="cat_${category}">${category}</label>
-                        <small>${extensions.length} 种格式</small>
+                        <label for="cat_${category}">${translatedCat}</label>
+                        <small>${extensions.length} ${t('formats')}</small>
                     </div>
                     <div class="ext-grid" id="grid_${category}"></div>
                 `;
@@ -1363,7 +2192,10 @@ def get_html_page():
         
         // 页面加载完成后初始化
         document.addEventListener('DOMContentLoaded', function() {
-            initFileTypes();
+            // 检测并设置语言
+            currentLang = detectLanguage();
+            document.getElementById('langSelect').value = currentLang;
+            applyTranslations();
         });
         
         // 折叠/展开面板
@@ -1398,30 +2230,30 @@ def get_html_page():
         }
         
         // 目录操作通用函数
-        function renderDirList(listId, dirs, emptyText) {
+        function renderDirList(listId, dirs, emptyTextKey) {
             const listEl = document.getElementById(listId);
             if (dirs.length === 0) {
-                listEl.innerHTML = `<div class="empty-hint">${emptyText}</div>`;
+                listEl.innerHTML = `<div class="empty-hint">${t(emptyTextKey)}</div>`;
             } else {
                 listEl.innerHTML = dirs.map((dir, i) => `
                     <div class="dir-item">
                         <span class="path">${dir}</span>
-                        <button class="remove-btn" onclick="removeDir('${listId}', ${i})">移除</button>
+                        <button class="remove-btn" onclick="removeDir('${listId}', ${i})">${t('remove')}</button>
                     </div>
                 `).join('');
             }
         }
         
         function renderScanDirs() {
-            renderDirList('scanDirList', scanDirs, '点击下方按钮添加要扫描的目录');
+            renderDirList('scanDirList', scanDirs, 'scan_dirs_hint');
         }
         
         function renderExcludeDirs() {
-            renderDirList('excludeDirList', excludeDirs, '无排除目录');
+            renderDirList('excludeDirList', excludeDirs, 'no_exclude_dirs');
         }
         
         function renderBackupDirs() {
-            renderDirList('backupDirList', backupDirs, '点击下方按钮添加备份目录');
+            renderDirList('backupDirList', backupDirs, 'backup_dirs_hint');
         }
         
         async function addDir(type) {
@@ -1521,33 +2353,33 @@ def get_html_page():
             const mode = document.querySelector('input[name="mode"]:checked').value;
             
             if (selectedExtensions.length === 0 && !customExt) {
-                alert('请至少选择一种文件类型！');
+                alert(t('alert_select_type'));
                 return;
             }
             
             // 根据当前模式验证输入
             if (currentMode === 'duplicate') {
                 if (scanDirs.length === 0) {
-                    alert('请至少添加一个扫描目录！');
+                    alert(t('alert_add_scan_dir'));
                     return;
                 }
             } else {
                 if (!sourceDir) {
-                    alert('请选择待验证的源目录！');
+                    alert(t('alert_select_source'));
                     return;
                 }
                 if (backupDirs.length === 0) {
-                    alert('请至少添加一个备份目录！');
+                    alert(t('alert_add_backup'));
                     return;
                 }
             }
             
             if (mode === 'delete') {
-                if (!confirm('⚠️ 警告！\\n\\n你选择了「永久删除」模式！\\n删除的文件将无法恢复！\\n\\n确定要继续吗？')) {
+                if (!confirm(t('confirm_delete_warning'))) {
                     return;
                 }
             } else if (mode === 'trash') {
-                if (!confirm('你选择了「移到废纸篓」模式。\\n\\n确定要继续吗？')) {
+                if (!confirm(t('confirm_trash'))) {
                     return;
                 }
             }
@@ -1556,7 +2388,7 @@ def get_html_page():
             document.getElementById('stopBtn').disabled = false;
             document.getElementById('exportBtn').disabled = true;
             document.getElementById('progress').style.display = 'block';
-            document.getElementById('progress').textContent = '正在启动...';
+            document.getElementById('progress').textContent = t('starting');
             document.getElementById('log').textContent = '';
             document.getElementById('results').innerHTML = '';
             
@@ -1587,7 +2419,7 @@ def get_html_page():
                 
                 pollInterval = setInterval(pollStatus, 500);
             } catch (e) {
-                alert('启动失败: ' + e);
+                alert(t('start_failed') + e);
                 resetUI();
             }
         }
@@ -1682,25 +2514,25 @@ def get_html_page():
             
             // 根据模式显示不同的统计
             if (lastScanMode === 'backup') {
-                html += '验证结果</h2>';
+                html += t('verify_results') + '</h2>';
                 html += `
                     <div class="stats">
                         <div class="stat-item">
                             <div class="stat-value">${lastStats.total || 0}</div>
-                            <div class="stat-label">源文件总数</div>
+                            <div class="stat-label">${t('total_source')}</div>
                         </div>
                         <div class="stat-item">
                             <div class="stat-value" style="color:#51cf66">${lastStats.backed_up || 0}</div>
-                            <div class="stat-label">✅ 已备份</div>
+                            <div class="stat-label">${t('backed_up')}</div>
                         </div>
                         <div class="stat-item">
                             <div class="stat-value" style="color:#ff6b6b">${lastStats.not_backed_up || 0}</div>
-                            <div class="stat-label">⚠️ 未备份</div>
+                            <div class="stat-label">${t('not_backed_up')}</div>
                         </div>
                     </div>
                     <div style="display:flex; gap:20px; margin-bottom:15px; color:#888; font-size:0.9em;">
-                        <span>✅ 已备份可释放: ${lastStats.backed_up_size || '0 B'}</span>
-                        <span>⚠️ 未备份占用: ${lastStats.not_backed_up_size || '0 B'}</span>
+                        <span>${t('backed_up_release')}: ${lastStats.backed_up_size || '0 B'}</span>
+                        <span>${t('not_backed_up_size')}: ${lastStats.not_backed_up_size || '0 B'}</span>
                     </div>
                 `;
                 
@@ -1710,28 +2542,28 @@ def get_html_page():
                         <div style="margin-bottom: 20px; padding: 15px; background: rgba(81,207,102,0.1); border-radius: 8px; border: 1px solid rgba(81,207,102,0.3);">
                             <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
                                 <button class="group-delete-btn" id="deleteAllBackedUp" onclick="deleteAllBackedUpFiles()" style="background: rgba(81,207,102,0.2); border-color: rgba(81,207,102,0.5); color: #51cf66;">
-                                    🗑️ 删除所有 ${lastStats.backed_up} 个已备份文件
+                                    ${t('delete_all_backed', lastStats.backed_up)}
                                 </button>
-                                <span style="color:#888; font-size:0.9em;">释放 ${lastStats.backed_up_size || '0 B'}</span>
+                                <span style="color:#888; font-size:0.9em;">${t('release')} ${lastStats.backed_up_size || '0 B'}</span>
                             </div>
                         </div>
                     `;
                 }
             } else {
-                html += '扫描结果</h2>';
+                html += t('results') + '</h2>';
                 html += `
                     <div class="stats">
                         <div class="stat-item">
                             <div class="stat-value">${lastStats.groups || 0}</div>
-                            <div class="stat-label">组重复</div>
+                            <div class="stat-label">${t('groups')}</div>
                         </div>
                         <div class="stat-item">
                             <div class="stat-value">${lastStats.files || 0}</div>
-                            <div class="stat-label">个文件</div>
+                            <div class="stat-label">${t('files')}</div>
                         </div>
                         <div class="stat-item">
                             <div class="stat-value">${lastStats.wasted || '0 B'}</div>
-                            <div class="stat-label">可释放</div>
+                            <div class="stat-label">${t('can_release')}</div>
                         </div>
                     </div>
                 `;
@@ -1740,9 +2572,9 @@ def get_html_page():
             if (totalPages > 1) {
                 html += `
                     <div class="pagination">
-                        <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>⬅ 上一页</button>
-                        <span class="page-info">第 ${currentPage} / ${totalPages} 页（共 ${allDuplicates.length} 项）</span>
-                        <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>下一页 ➡</button>
+                        <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>${t('prev_page')}</button>
+                        <span class="page-info">${t('page_info', currentPage, totalPages, allDuplicates.length)}</span>
+                        <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>${t('next_page')}</button>
                     </div>
                 `;
             }
@@ -1755,14 +2587,14 @@ def get_html_page():
                 if (lastScanMode === 'backup') {
                     const isBackedUp = group.type === 'backed_up';
                     const statusIcon = isBackedUp ? '✅' : '⚠️';
-                    const statusText = isBackedUp ? '已备份 - 可删除' : '未备份 - 请检查';
+                    const statusText = isBackedUp ? t('backed_up_can_delete') : t('not_backed_check');
                     const borderColor = isBackedUp ? '#51cf66' : '#ff6b6b';
                     
                     html += `
                         <div class="dup-group" id="${groupId}" style="border-left-color: ${borderColor}">
                             <div class="dup-header">
                                 <span>${statusIcon} ${statusText}</span>
-                                <span>大小: ${group.size}</span>
+                                <span>${t('size')}: ${group.size}</span>
                             </div>
                     `;
                     
@@ -1776,7 +2608,7 @@ def get_html_page():
                                              onclick="showPreview('${escapedPath}')" 
                                              onerror="this.outerHTML='<div class=\\'no-thumb\\'>🖼</div>'"
                                              loading="lazy"
-                                             title="点击预览大图">`;
+                                             title="${t('click_to_close')}">`;
                         } else {
                             thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
                         }
@@ -1784,16 +2616,16 @@ def get_html_page():
                         html += `
                             <div class="dup-file ${isBackedUp ? 'delete' : 'keep'}" id="${fileId}">
                                 ${thumbHtml}
-                                <span class="status" id="status_${fileId}">${isBackedUp ? '可删除' : '请保留'}</span>
-                                <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
+                                <span class="status" id="status_${fileId}">${isBackedUp ? t('can_delete') : t('please_keep')}</span>
+                                <span class="path" onclick="openInFinder('${escapedPath}')" title="${t('click_to_close')}">${file.path}</span>
                                 <span class="mtime">${file.mtime}</span>
-                                ${isBackedUp ? `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">🗑️ 删除</button>` : ''}
+                                ${isBackedUp ? `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">${t('delete_btn')}</button>` : ''}
                             </div>
                         `;
                         
                         // 显示备份位置
                         if (isBackedUp && group.backup_path) {
-                            html += `<div style="padding: 5px 12px 10px 82px; color: #888; font-size: 0.8em;">💾 备份于: ${group.backup_path}</div>`;
+                            html += `<div style="padding: 5px 12px 10px 82px; color: #888; font-size: 0.8em;">${t('backup_location')}: ${group.backup_path}</div>`;
                         }
                     });
                     
@@ -1803,13 +2635,13 @@ def get_html_page():
                     html += `
                         <div class="dup-group" id="${groupId}">
                             <div class="dup-header">
-                                <span>第 ${globalIdx + 1} 组 · ${group.files.length} 个文件</span>
-                                <span>大小: ${group.size}</span>
+                                <span>${t('group_n', globalIdx + 1)} · ${t('n_files', group.files.length)}</span>
+                                <span>${t('size')}: ${group.size}</span>
                             </div>
                     `;
                     group.files.forEach((file, fileIdx) => {
                         const cls = file.keep ? 'keep' : 'delete';
-                        const status = file.keep ? '✅ 保留' : '❌ 删除';
+                        const status = file.keep ? t('status_keep') : t('status_delete');
                         const escapedPath = file.path.replace(/'/g, "\\\\'").replace(/"/g, '\\\\"');
                         const fileId = `file_${globalIdx}_${fileIdx}`;
                         
@@ -1819,21 +2651,21 @@ def get_html_page():
                                              onclick="showPreview('${escapedPath}')" 
                                              onerror="this.outerHTML='<div class=\\'no-thumb\\'>🖼</div>'"
                                              loading="lazy"
-                                             title="点击预览大图">`;
+                                             title="${t('click_to_close')}">`;
                         } else {
                             thumbHtml = `<div class="no-thumb">${getFileIcon(file.path)}</div>`;
                         }
                         
                         let actionHtml = '';
                         if (!file.keep) {
-                            actionHtml = `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">🗑️ 删除</button>`;
+                            actionHtml = `<button class="delete-btn" id="btn_${fileId}" onclick="deleteFile('${escapedPath}', '${fileId}')">${t('delete_btn')}</button>`;
                         }
                         
                         html += `
                             <div class="dup-file ${cls}" id="${fileId}">
                                 ${thumbHtml}
                                 <span class="status" id="status_${fileId}">${status}</span>
-                                <span class="path" onclick="openInFinder('${escapedPath}')" title="点击在 Finder 中显示">${file.path}</span>
+                                <span class="path" onclick="openInFinder('${escapedPath}')" title="${t('click_to_close')}">${file.path}</span>
                                 <span class="mtime">${file.mtime}</span>
                                 ${actionHtml}
                             </div>
@@ -1846,9 +2678,9 @@ def get_html_page():
                         html += `
                             <div class="group-actions">
                                 <button class="group-delete-btn" id="groupbtn_${globalIdx}" onclick="deleteGroup(${globalIdx}, '${filesJson}')">
-                                    🗑️ 删除本组 ${deleteFiles.length} 个标记文件
+                                    ${t('delete_group_btn', deleteFiles.length)}
                                 </button>
-                                <span style="color:#888; font-size:0.85em; line-height:2;">释放 ${group.size}</span>
+                                <span style="color:#888; font-size:0.85em; line-height:2;">${t('release')} ${group.size}</span>
                             </div>
                         `;
                     }
@@ -1860,9 +2692,9 @@ def get_html_page():
             if (totalPages > 1) {
                 html += `
                     <div class="pagination">
-                        <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>⬅ 上一页</button>
-                        <span class="page-info">第 ${currentPage} / ${totalPages} 页</span>
-                        <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>下一页 ➡</button>
+                        <button class="btn-secondary" onclick="prevPage()" ${currentPage === 1 ? 'disabled' : ''}>${t('prev_page')}</button>
+                        <span class="page-info">${t('page_info_short', currentPage, totalPages)}</span>
+                        <button class="btn-secondary" onclick="nextPage()" ${currentPage === totalPages ? 'disabled' : ''}>${t('next_page')}</button>
                     </div>
                 `;
             }
@@ -1910,7 +2742,7 @@ def get_html_page():
         }
         
         async function deleteFile(path, fileId, silent = false) {
-            if (!silent && !confirm('确定要将此文件移到废纸篓吗？\\n\\n' + path)) {
+            if (!silent && !confirm(t('confirm_delete_file') + path)) {
                 return false;
             }
             
@@ -1931,17 +2763,17 @@ def get_html_page():
                     if (fileEl) {
                         fileEl.style.opacity = '0.4';
                         const statusEl = document.getElementById('status_' + fileId);
-                        if (statusEl) statusEl.textContent = '🗑️ 已删除';
-                        if (btn) btn.outerHTML = '<span class="deleted-label">已删除</span>';
+                        if (statusEl) statusEl.textContent = t('deleted');
+                        if (btn) btn.outerHTML = `<span class="deleted-label">${t('deleted_label')}</span>`;
                     }
                     return true;
                 } else {
-                    alert('删除失败: ' + (result.error || '未知错误'));
+                    alert(t('delete_failed') + (result.error || ''));
                     if (btn) btn.disabled = false;
                     return false;
                 }
             } catch (e) {
-                alert('删除失败: ' + e);
+                alert(t('delete_failed') + e);
                 if (btn) btn.disabled = false;
                 return false;
             }
@@ -1950,14 +2782,14 @@ def get_html_page():
         async function deleteGroup(groupIdx, filesJson) {
             const files = JSON.parse(filesJson.replace(/&quot;/g, '"'));
             
-            if (!confirm(`确定要将本组 ${files.length} 个文件移到废纸篓吗？`)) {
+            if (!confirm(t('confirm_delete_group', files.length))) {
                 return;
             }
             
             const groupBtn = document.getElementById('groupbtn_' + groupIdx);
             if (groupBtn) {
                 groupBtn.disabled = true;
-                groupBtn.textContent = '⏳ 删除中...';
+                groupBtn.textContent = t('deleting');
             }
             
             let successCount = 0;
@@ -1983,19 +2815,19 @@ def get_html_page():
                             if (pathEl && pathEl.textContent === path) {
                                 el.style.opacity = '0.4';
                                 const statusEl = el.querySelector('.status');
-                                if (statusEl) statusEl.textContent = '🗑️ 已删除';
+                                if (statusEl) statusEl.textContent = t('deleted');
                                 const btn = el.querySelector('.delete-btn');
-                                if (btn) btn.outerHTML = '<span class="deleted-label">已删除</span>';
+                                if (btn) btn.outerHTML = `<span class="deleted-label">${t('deleted_label')}</span>`;
                             }
                         });
                     }
                 } catch (e) {
-                    console.error('删除失败:', path, e);
+                    console.error('Delete failed:', path, e);
                 }
             }
             
             if (groupBtn) {
-                groupBtn.textContent = `✅ 已删除 ${successCount}/${files.length} 个文件`;
+                groupBtn.textContent = t('deleted_n_files', successCount, files.length);
             }
         }
         
@@ -2006,18 +2838,18 @@ def get_html_page():
                 .map(item => item.files[0].path);
             
             if (backedUpFiles.length === 0) {
-                alert('没有可删除的已备份文件');
+                alert(t('no_backed_files'));
                 return;
             }
             
-            if (!confirm(`确定要将所有 ${backedUpFiles.length} 个已备份文件移到废纸篓吗？\\n\\n这些文件都已在备份目录中找到相同内容。`)) {
+            if (!confirm(t('confirm_delete_all_backed', backedUpFiles.length))) {
                 return;
             }
             
             const btn = document.getElementById('deleteAllBackedUp');
             if (btn) {
                 btn.disabled = true;
-                btn.textContent = '⏳ 删除中... 0/' + backedUpFiles.length;
+                btn.textContent = t('deleting_progress', 0, backedUpFiles.length);
             }
             
             let successCount = 0;
@@ -2046,7 +2878,7 @@ def get_html_page():
                                 const statusEl = el.querySelector('.status');
                                 if (statusEl) statusEl.textContent = '🗑️ 已删除';
                                 const delBtn = el.querySelector('.delete-btn');
-                                if (delBtn) delBtn.outerHTML = '<span class="deleted-label">已删除</span>';
+                                if (delBtn) delBtn.outerHTML = `<span class="deleted-label">${t('deleted_label')}</span>`;
                             }
                         });
                     } else {
@@ -2054,21 +2886,21 @@ def get_html_page():
                     }
                 } catch (e) {
                     failCount++;
-                    console.error('删除失败:', path, e);
+                    console.error('Delete failed:', path, e);
                 }
                 
                 // 更新进度
                 if (btn && (i + 1) % 5 === 0) {
-                    btn.textContent = `⏳ 删除中... ${i + 1}/${backedUpFiles.length}`;
+                    btn.textContent = t('deleting_progress', i + 1, backedUpFiles.length);
                 }
             }
             
             if (btn) {
                 if (failCount === 0) {
-                    btn.textContent = `✅ 已删除全部 ${successCount} 个文件`;
+                    btn.textContent = t('deleted_all', successCount);
                     btn.style.background = 'rgba(81,207,102,0.3)';
                 } else {
-                    btn.textContent = `✅ 已删除 ${successCount} 个，${failCount} 个失败`;
+                    btn.textContent = t('deleted_with_fail', successCount, failCount);
                     btn.disabled = false;
                 }
             }
