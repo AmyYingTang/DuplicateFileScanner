@@ -653,7 +653,9 @@ def select_file_to_keep(files, strategy, priority_dir):
 
 # ============ HTML 页面 ============
 
-HTML_PAGE = '''<!DOCTYPE html>
+def get_html_page():
+    file_categories_json = json.dumps(FILE_CATEGORIES, ensure_ascii=False)
+    return '''<!DOCTYPE html>
 <html lang="zh">
 <head>
     <meta charset="UTF-8">
@@ -1260,7 +1262,7 @@ HTML_PAGE = '''<!DOCTYPE html>
     </div>
 
     <script>
-        const fileCategories = ''' + json.dumps(FILE_CATEGORIES, ensure_ascii=False) + ''';
+        const fileCategories = ''' + file_categories_json + ''';
         const defaultCheckedCategories = ['照片', '视频'];
         
         // 当前模式
@@ -1293,41 +1295,49 @@ HTML_PAGE = '''<!DOCTYPE html>
         }
         
         // 构建文件类型UI
-        const fileTypesDiv = document.getElementById('fileTypes');
-        
-        for (const [category, extensions] of Object.entries(fileCategories)) {
-            const section = document.createElement('div');
-            section.className = 'category-section';
-            const isDefaultChecked = defaultCheckedCategories.includes(category);
+        function initFileTypes() {
+            const fileTypesDiv = document.getElementById('fileTypes');
+            if (!fileTypesDiv) return;
             
-            section.innerHTML = `
-                <div class="category-header">
-                    <input type="checkbox" id="cat_${category}" 
-                           onchange="toggleCategory('${category}')"
-                           ${isDefaultChecked ? 'checked' : ''}>
-                    <label for="cat_${category}">${category}</label>
-                    <small>${extensions.length} 种格式</small>
-                </div>
-                <div class="ext-grid" id="grid_${category}"></div>
-            `;
-            
-            fileTypesDiv.appendChild(section);
-            
-            const grid = document.getElementById(`grid_${category}`);
-            extensions.forEach(ext => {
-                const item = document.createElement('div');
-                item.className = 'ext-item';
-                const extId = `ext_${ext.replace('.', '')}`;
-                item.innerHTML = `
-                    <input type="checkbox" id="${extId}" value="${ext}" 
-                           data-category="${category}"
-                           onchange="updateCategoryCheckbox('${category}')"
-                           ${isDefaultChecked ? 'checked' : ''}>
-                    <label for="${extId}">${ext}</label>
+            for (const [category, extensions] of Object.entries(fileCategories)) {
+                const section = document.createElement('div');
+                section.className = 'category-section';
+                const isDefaultChecked = defaultCheckedCategories.includes(category);
+                
+                section.innerHTML = `
+                    <div class="category-header">
+                        <input type="checkbox" id="cat_${category}" 
+                               onchange="toggleCategory('${category}')"
+                               ${isDefaultChecked ? 'checked' : ''}>
+                        <label for="cat_${category}">${category}</label>
+                        <small>${extensions.length} 种格式</small>
+                    </div>
+                    <div class="ext-grid" id="grid_${category}"></div>
                 `;
-                grid.appendChild(item);
-            });
+                
+                fileTypesDiv.appendChild(section);
+                
+                const grid = document.getElementById(`grid_${category}`);
+                extensions.forEach(ext => {
+                    const item = document.createElement('div');
+                    item.className = 'ext-item';
+                    const extId = `ext_${ext.replace('.', '')}`;
+                    item.innerHTML = `
+                        <input type="checkbox" id="${extId}" value="${ext}" 
+                               data-category="${category}"
+                               onchange="updateCategoryCheckbox('${category}')"
+                               ${isDefaultChecked ? 'checked' : ''}>
+                        <label for="${extId}">${ext}</label>
+                    `;
+                    grid.appendChild(item);
+                });
+            }
         }
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initFileTypes();
+        });
         
         function toggleCategory(category) {
             const masterCheckbox = document.getElementById(`cat_${category}`);
@@ -1650,6 +1660,20 @@ HTML_PAGE = '''<!DOCTYPE html>
                         <span>⚠️ 未备份占用: ${lastStats.not_backed_up_size || '0 B'}</span>
                     </div>
                 `;
+                
+                // 一键删除所有已备份文件按钮
+                if ((lastStats.backed_up || 0) > 0) {
+                    html += `
+                        <div style="margin-bottom: 20px; padding: 15px; background: rgba(81,207,102,0.1); border-radius: 8px; border: 1px solid rgba(81,207,102,0.3);">
+                            <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
+                                <button class="group-delete-btn" id="deleteAllBackedUp" onclick="deleteAllBackedUpFiles()" style="background: rgba(81,207,102,0.2); border-color: rgba(81,207,102,0.5); color: #51cf66;">
+                                    🗑️ 删除所有 ${lastStats.backed_up} 个已备份文件
+                                </button>
+                                <span style="color:#888; font-size:0.9em;">释放 ${lastStats.backed_up_size || '0 B'}</span>
+                            </div>
+                        </div>
+                    `;
+                }
             } else {
                 html += '扫描结果</h2>';
                 html += `
@@ -1932,6 +1956,81 @@ HTML_PAGE = '''<!DOCTYPE html>
             }
         }
         
+        async function deleteAllBackedUpFiles() {
+            // 收集所有已备份文件的路径
+            const backedUpFiles = allDuplicates
+                .filter(item => item.type === 'backed_up')
+                .map(item => item.files[0].path);
+            
+            if (backedUpFiles.length === 0) {
+                alert('没有可删除的已备份文件');
+                return;
+            }
+            
+            if (!confirm(`确定要将所有 ${backedUpFiles.length} 个已备份文件移到废纸篓吗？\\n\\n这些文件都已在备份目录中找到相同内容。`)) {
+                return;
+            }
+            
+            const btn = document.getElementById('deleteAllBackedUp');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '⏳ 删除中... 0/' + backedUpFiles.length;
+            }
+            
+            let successCount = 0;
+            let failCount = 0;
+            
+            for (let i = 0; i < backedUpFiles.length; i++) {
+                const path = backedUpFiles[i];
+                
+                try {
+                    const resp = await fetch('/delete-file', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({path: path})
+                    });
+                    const result = await resp.json();
+                    
+                    if (result.success) {
+                        successCount++;
+                        
+                        // 更新对应的UI元素
+                        const allFileEls = document.querySelectorAll('.dup-file');
+                        allFileEls.forEach(el => {
+                            const pathEl = el.querySelector('.path');
+                            if (pathEl && pathEl.textContent === path) {
+                                el.style.opacity = '0.4';
+                                const statusEl = el.querySelector('.status');
+                                if (statusEl) statusEl.textContent = '🗑️ 已删除';
+                                const delBtn = el.querySelector('.delete-btn');
+                                if (delBtn) delBtn.outerHTML = '<span class="deleted-label">已删除</span>';
+                            }
+                        });
+                    } else {
+                        failCount++;
+                    }
+                } catch (e) {
+                    failCount++;
+                    console.error('删除失败:', path, e);
+                }
+                
+                // 更新进度
+                if (btn && (i + 1) % 5 === 0) {
+                    btn.textContent = `⏳ 删除中... ${i + 1}/${backedUpFiles.length}`;
+                }
+            }
+            
+            if (btn) {
+                if (failCount === 0) {
+                    btn.textContent = `✅ 已删除全部 ${successCount} 个文件`;
+                    btn.style.background = 'rgba(81,207,102,0.3)';
+                } else {
+                    btn.textContent = `✅ 已删除 ${successCount} 个，${failCount} 个失败`;
+                    btn.disabled = false;
+                }
+            }
+        }
+        
         function exportReport() {
             fetch('/status')
                 .then(r => r.json())
@@ -1984,7 +2083,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.end_headers()
-            self.wfile.write(HTML_PAGE.encode('utf-8'))
+            self.wfile.write(get_html_page().encode('utf-8'))
         
         elif path == '/status':
             self.send_response(200)
