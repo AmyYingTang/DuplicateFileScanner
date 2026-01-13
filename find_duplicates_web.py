@@ -185,7 +185,7 @@ def add_log(msg):
     print(msg)
 
 
-def run_scan(dirs, extensions, strategy, priority_dir, mode):
+def run_scan(dirs, extensions, strategy, priority_dir, mode, exclude_dirs=None):
     """执行扫描"""
     global scan_state
     scan_state = {
@@ -197,9 +197,27 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode):
         "stats": {}
     }
     
+    if exclude_dirs is None:
+        exclude_dirs = []
+    
+    # 将排除目录转为绝对路径集合
+    exclude_paths = set()
+    for d in exclude_dirs:
+        exclude_paths.add(str(Path(d).expanduser().resolve()))
+    
+    def is_excluded(dirpath):
+        """检查目录是否在排除列表中"""
+        dirpath_str = str(dirpath)
+        for exc in exclude_paths:
+            if dirpath_str == exc or dirpath_str.startswith(exc + os.sep):
+                return True
+        return False
+    
     try:
         add_log(f"🔍 开始扫描...")
         add_log(f"📂 目录: {', '.join(dirs)}")
+        if exclude_dirs:
+            add_log(f"🚫 排除: {', '.join(exclude_dirs)}")
         add_log(f"📄 扩展名: {', '.join(sorted(extensions))}")
         
         all_files = []
@@ -219,7 +237,13 @@ def run_scan(dirs, extensions, strategy, priority_dir, mode):
                     break
                 
                 dirpath = Path(dirpath)
-                dirnames[:] = [d for d in dirnames if not should_skip_dir(dirpath / d)]
+                
+                # 检查是否是排除目录
+                if is_excluded(dirpath):
+                    dirnames[:] = []  # 不再遍历子目录
+                    continue
+                
+                dirnames[:] = [d for d in dirnames if not should_skip_dir(dirpath / d) and not is_excluded(dirpath / d)]
                 
                 for filename in filenames:
                     filepath = dirpath / filename
@@ -504,6 +528,10 @@ HTML_PAGE = '''<!DOCTYPE html>
             font-size: 0.9em;
             text-align: center;
             padding: 15px;
+        }
+        .exclude-list .dir-item {
+            background: rgba(255,107,107,0.1);
+            border-left: 3px solid #ff6b6b;
         }
         
         /* 优先目录样式 */
@@ -810,6 +838,18 @@ HTML_PAGE = '''<!DOCTYPE html>
             </div>
         </div>
         
+        <!-- 排除目录 -->
+        <div class="card">
+            <h2>🚫 排除目录（可选）</h2>
+            <p style="color:#888; font-size:0.9em; margin-bottom:10px;">这些目录及其子目录会被跳过，不参与扫描</p>
+            <div class="dir-picker">
+                <div class="dir-list exclude-list" id="excludeDirList">
+                    <div class="empty-hint">无排除目录</div>
+                </div>
+                <button class="add-dir-btn" onclick="addExcludeDir()">+ 添加排除目录</button>
+            </div>
+        </div>
+        
         <!-- 保留策略 -->
         <div class="card">
             <h2>🎯 保留策略</h2>
@@ -906,6 +946,7 @@ HTML_PAGE = '''<!DOCTYPE html>
         
         let scanDirs = [];
         let priorityDir = '';
+        let excludeDirs = [];
         
         // 构建文件类型UI
         const fileTypesDiv = document.getElementById('fileTypes');
@@ -993,6 +1034,41 @@ HTML_PAGE = '''<!DOCTYPE html>
             renderScanDirs();
         }
         
+        // 排除目录相关函数
+        function renderExcludeDirs() {
+            const listEl = document.getElementById('excludeDirList');
+            if (excludeDirs.length === 0) {
+                listEl.innerHTML = '<div class="empty-hint">无排除目录</div>';
+            } else {
+                listEl.innerHTML = excludeDirs.map((dir, i) => `
+                    <div class="dir-item">
+                        <span class="path">${dir}</span>
+                        <button class="remove-btn" onclick="removeExcludeDir(${i})">移除</button>
+                    </div>
+                `).join('');
+            }
+        }
+        
+        async function addExcludeDir() {
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            try {
+                const resp = await fetch('/pick-dir', { method: 'POST' });
+                const data = await resp.json();
+                if (data.path && !excludeDirs.includes(data.path)) {
+                    excludeDirs.push(data.path);
+                    renderExcludeDirs();
+                }
+            } catch (e) {
+                console.error('选择目录失败:', e);
+            }
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+        
+        function removeExcludeDir(index) {
+            excludeDirs.splice(index, 1);
+            renderExcludeDirs();
+        }
+        
         async function selectPriorityDir() {
             document.getElementById('loadingOverlay').classList.remove('hidden');
             try {
@@ -1065,6 +1141,7 @@ HTML_PAGE = '''<!DOCTYPE html>
                         extensions: selectedExtensions,
                         customExt,
                         scanDirs,
+                        excludeDirs,
                         strategy,
                         priorityDir,
                         mode
@@ -1567,7 +1644,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                     extensions,
                     params.get('strategy', 'oldest'),
                     params.get('priorityDir', ''),
-                    params.get('mode', 'dryrun')
+                    params.get('mode', 'dryrun'),
+                    params.get('excludeDirs', [])
                 )
             )
             thread.daemon = True
